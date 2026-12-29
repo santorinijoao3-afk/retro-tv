@@ -11,11 +11,13 @@ Nintendo, Super Nintendo, Game Boy Advance, Mega Drive, PlayStation e Arcade num
 
 **[Baixar o Retro TV (APK)](https://github.com/santorinijoao3-afk/retro-tv/releases/latest/download/RetroTV.apk)**
 
-Pela própria TV, com o app **Downloader**: abra o Downloader, digite o endereço abaixo e aperte **Go**.
+Pela própria TV, com o app **Downloader**: abra o Downloader, digite só isto e aperte **Go**:
 
 ```
-https://github.com/santorinijoao3-afk/retro-tv/releases/latest/download/RetroTV.apk
+is.gd/retrotvbr
 ```
+
+<sub>Endereço completo, se preferir: `https://github.com/santorinijoao3-afk/retro-tv/releases/latest/download/RetroTV.apk`</sub>
 
 Depois de instalado, o Retro TV **avisa sozinho** quando sai versão nova. É só apertar **Atualizar agora** e confirmar. Seus jogos e progressos continuam onde estão.
 
