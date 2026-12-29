@@ -4,15 +4,19 @@ plugins {
 }
 
 android {
+    // não vai para a Play Store: o aviso de versão antiga não se aplica
+    lint { disable += "ExpiredTargetSdkVersion" }
     namespace = "com.retrotv.app"
     compileSdk { version = release(37) { minorApiLevel = 1 } }
     buildToolsVersion = "36.0.0"
     defaultConfig {
         applicationId = "com.retrotv.app"
         minSdk = 24
-        targetSdk = 35
-        versionCode = 4
-        versionName = "1.1.0"
+        // 29 = pede acesso às pastas pela janelinha simples (Permitir/Negar): funciona no Fire TV Stick,
+        // que não tem a tela "acesso a todos os arquivos"
+        targetSdk = 29
+        versionCode = 5
+        versionName = "1.1.1"
         // endereço do arquivinho da atualização (GitHub Releases); vazio = atualização desligada
         // versão pública (GitHub): sem controle ligado, o guia mostra um controle Xbox
         buildConfigField("boolean", "PUBLICA", "${project.findProperty("publica") ?: "false"}")

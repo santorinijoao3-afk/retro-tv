@@ -148,11 +148,15 @@ class MainActivity : ComponentActivity() {
             if (abertura) Abertura { abertura = false } } }
     }
 
-    private fun temPermissao() = if (Build.VERSION.SDK_INT >= 30) Environment.isExternalStorageManager()
-        else checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED
+    private fun temPermissao() = checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED ||
+        (Build.VERSION.SDK_INT >= 30 && Environment.isExternalStorageManager())
+
+    private var jaPediu = false
 
     private fun pedirPermissao() {
-        if (Build.VERSION.SDK_INT < 30) return permissao.launch(arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE, Manifest.permission.WRITE_EXTERNAL_STORAGE))
+        // primeiro a janelinha simples; se a pessoa marcou "não perguntar de novo", abre as configurações do app
+        if (Build.VERSION.SDK_INT < 30 || shouldShowRequestPermissionRationale(Manifest.permission.WRITE_EXTERNAL_STORAGE) || !jaPediu)
+            { jaPediu = true; return permissao.launch(arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE, Manifest.permission.WRITE_EXTERNAL_STORAGE)) }
         val telas = listOf(
             Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:$packageName")),
             Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION),
