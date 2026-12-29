@@ -122,6 +122,13 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // acabou de atualizar? avisa, e limpa o arquivo baixado
+        getSharedPreferences("app", MODE_PRIVATE).let { p ->
+            if (p.getInt("versao", BuildConfig.VERSION_CODE) != BuildConfig.VERSION_CODE || intent.getBooleanExtra("atualizado", false))
+                android.widget.Toast.makeText(this, "Retro TV atualizado para a versão ${BuildConfig.VERSION_NAME}", android.widget.Toast.LENGTH_LONG).show()
+            p.edit().putInt("versao", BuildConfig.VERSION_CODE).apply()
+        }
+        java.io.File(cacheDir, "atualizacao").deleteRecursively()
         // versão nova? procura uma vez, sem atrasar a abertura
         lifecycleScope.launch {
             delay(4_000)
@@ -165,14 +172,22 @@ class MainActivity : ComponentActivity() {
         telas.any { runCatching { startActivity(it) }.isSuccess }
     }
 
-    override fun onNewIntent(i: Intent) { super.onNewIntent(i); direto = i.getStringExtra("jogo") }
-    override fun onResume() { super.onResume(); ultimoToque = android.os.SystemClock.uptimeMillis(); descanso = false; contar(); procurar() }
+    override fun onNewIntent(i: Intent) {
+        super.onNewIntent(i)
+        direto = i.getStringExtra("jogo")
+    }
+    override fun onResume() {
+        super.onResume()
+        // voltou da tela de liberar: se liberou, já abre o instalador
+        if (esperandoLiberar && Atualizacao.podeInstalar(this)) { esperandoLiberar = false; erroAtualizacao = null; apkBaixado?.let { Atualizacao.instalar(this, it) } }
+        ultimoToque = android.os.SystemClock.uptimeMillis(); descanso = false; contar(); procurar() }
     override fun onDestroy() { getSystemService(InputManager::class.java).unregisterInputDeviceListener(aparelhos); unregisterReceiver(volumes); super.onDestroy() }
 
     private var novos = emptyList<String>()
 
     private fun procurar() {
-        if (!temPermissao()) { situacao = Situacao.SEM_PERMISSAO; return }
+        // a janelinha de permissão aparece sozinha na primeira vez (o Android não deixa liberar sem a pessoa apertar)
+        if (!temPermissao()) { situacao = Situacao.SEM_PERMISSAO; if (!jaPediu) pedirPermissao(); return }
         tarefa?.cancel()
         tarefa = lifecycleScope.launch {
             val (b, l) = withContext(Dispatchers.IO) {
@@ -250,15 +265,23 @@ class MainActivity : ComponentActivity() {
 
     private fun atualizar(n: Atualizacao.Nova) {
         if (baixando >= 0) return
-        apkBaixado?.let { if (Atualizacao.podeInstalar(this)) Atualizacao.instalar(this, it) else Atualizacao.pedirLiberacao(this); return }
-        erroAtualizacao = null; baixando = 0
+        apkBaixado?.let { instalarOuLiberar(it); return }
+        erroAtualizacao = null; Atualizacao.erro = null; baixando = 0
         lifecycleScope.launch {
             val r = withContext(Dispatchers.IO) { runCatching { Atualizacao.baixar(this@MainActivity, n) { p -> baixando = p } } }
             baixando = -1
-            r.onSuccess { apkBaixado = it; if (Atualizacao.podeInstalar(this@MainActivity)) Atualizacao.instalar(this@MainActivity, it) else Atualizacao.pedirLiberacao(this@MainActivity) }
+            r.onSuccess { apkBaixado = it; instalarOuLiberar(it) }
                 .onFailure { erroAtualizacao = "Não deu para baixar agora. Confira a internet e tente de novo." }
         }
     }
+
+    /** Nunca fica parado: se não der para instalar, explica como liberar (ou usar o Downloader). */
+    private fun instalarOuLiberar(apk: java.io.File) {
+        if (Atualizacao.podeInstalar(this)) {
+            if (runCatching { Atualizacao.instalar(this, apk) }.isFailure) erroAtualizacao = Atualizacao.AJUDA_LIBERAR
+        } else { esperandoLiberar = true; Atualizacao.pedirLiberacao(this); erroAtualizacao = Atualizacao.AJUDA_LIBERAR }
+    }
+    private var esperandoLiberar = false
 
     @Composable
     private fun NovaVersao(n: Atualizacao.Nova) {
@@ -273,7 +296,8 @@ class MainActivity : ComponentActivity() {
                 if (n.novidades.isNotBlank()) { Spacer(Modifier.height(10.dp)); Text(n.novidades, color = Claro.copy(alpha = .8f), fontSize = 15.sp) }
                 Spacer(Modifier.height(8.dp))
                 Text("Você está na versão ${BuildConfig.VERSION_NAME}. Seus jogos e progressos continuam onde estão.", color = Apagado, fontSize = 13.sp)
-                erroAtualizacao?.let { Spacer(Modifier.height(10.dp)); Text(it, color = Color(0xFFFF8A80), fontSize = 14.sp) }
+                (erroAtualizacao ?: Atualizacao.erro)?.let { Spacer(Modifier.height(10.dp)); Text(it, color = Amarelo, fontSize = 14.sp) }
+                if (apkBaixado != null || baixando >= 0) { Spacer(Modifier.height(10.dp)); Text("Depois de instalar, é só abrir o Retro TV de novo.", color = Claro, fontSize = 14.sp, fontWeight = FontWeight.SemiBold) }
                 Spacer(Modifier.height(20.dp))
                 Row {
                     Botao(when { baixando >= 0 -> "Baixando… $baixando%"; apkBaixado != null -> "Instalar agora"; else -> "Atualizar agora" },

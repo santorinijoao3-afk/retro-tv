@@ -8,6 +8,8 @@ import android.provider.Settings
 import android.util.Log
 import androidx.core.content.FileProvider
 import org.json.JSONObject
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
@@ -49,14 +51,38 @@ object Atualizacao {
     /** O Android pede uma vez que a pessoa libere "instalar apps" para o Retro TV. */
     fun podeInstalar(c: Context) = Build.VERSION.SDK_INT < 26 || c.packageManager.canRequestPackageInstalls()
 
-    fun pedirLiberacao(c: Context) {
-        runCatching { c.startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${c.packageName}")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
-    }
+    /** Abre a tela de liberar; no Fire TV ela pode não existir (fica em Opções do desenvolvedor). */
+    fun pedirLiberacao(c: Context): Boolean = listOf(
+        Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${c.packageName}")),
+        Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES),
+    ).any { runCatching { c.startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess }
 
+    const val AJUDA_LIBERAR = "Para instalar, libere o Retro TV em: Configurações › Minha Fire TV (ou Apps) › Opções do desenvolvedor › Instalar apps desconhecidos. " +
+        "Ou instale pelo Downloader digitando is.gd/retrotvbr — seus jogos não se perdem."
+
+    /** Erro do instalador para mostrar no aviso (vem do Instalador, a qualquer hora). */
+    var erro by androidx.compose.runtime.mutableStateOf<String?>(null)
+
+    /** Jeito oficial do Android (PackageInstaller): funciona no Fire TV e devolve o erro, se houver. */
     fun instalar(c: Context, apk: File) {
-        val uri = FileProvider.getUriForFile(c, "${c.packageName}.arquivos", apk)
-        c.startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri, "application/vnd.android.package-archive")
-            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK))
+        erro = null
+        runCatching {
+            val pi = c.packageManager.packageInstaller
+            val params = android.content.pm.PackageInstaller.SessionParams(android.content.pm.PackageInstaller.SessionParams.MODE_FULL_INSTALL)
+                .apply { setAppPackageName(c.packageName) }
+            val id = pi.createSession(params)
+            pi.openSession(id).use { s ->
+                s.openWrite("RetroTV.apk", 0, apk.length()).use { o -> apk.inputStream().use { it.copyTo(o) }; s.fsync(o) }
+                val flags = android.app.PendingIntent.FLAG_UPDATE_CURRENT or (if (Build.VERSION.SDK_INT >= 31) android.app.PendingIntent.FLAG_MUTABLE else 0)
+                // (o Android 10+ não deixa o app se reabrir sozinho depois de atualizado; o aviso avisa a pessoa)
+                s.commit(android.app.PendingIntent.getBroadcast(c, id, Intent(c, Instalador::class.java), flags).intentSender)
+            }
+        }.onFailure {
+            Log.w("RetroTV", "instalador oficial falhou, tentando o antigo", it)
+            val uri = FileProvider.getUriForFile(c, "${c.packageName}.arquivos", apk)
+            c.startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri, "application/vnd.android.package-archive")
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK))
+        }
     }
 
     private fun abrir(endereco: String): HttpURLConnection {
