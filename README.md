@@ -40,11 +40,11 @@ Depois de instalado, o Retro TV **avisa sozinho** quando sai versão nova. É s�
 
 | Videogame | Arquivos aceitos |
 |---|---|
-| Nintendo (NES) | `.nes` `.fds` `.zip` |
-| Super Nintendo | `.sfc` `.smc` `.zip` |
-| Game Boy Advance | `.gba` `.zip` |
-| Mega Drive / Genesis | `.md` `.gen` `.smd` `.bin` `.zip` |
-| PlayStation 1 | `.chd` `.cue` + `.bin` `.pbp` `.m3u` |
+| Nintendo (NES) | `.nes` `.fds` `.zip` `.7z` |
+| Super Nintendo | `.sfc` `.smc` `.zip` `.7z` |
+| Game Boy Advance | `.gba` `.zip` `.7z` |
+| Mega Drive / Genesis | `.md` `.gen` `.smd` `.bin` `.zip` `.7z` |
+| PlayStation 1 | `.chd` `.cue` + `.bin` `.pbp` `.m3u`, ou esses dentro de `.zip` / `.7z` |
 | Arcade (FinalBurn Neo) | `.zip` com o nome original do jogo (ex.: `kof98.zip`) |
 
 ---
@@ -65,10 +65,14 @@ Depois de instalado, o Retro TV **avisa sozinho** quando sai versão nova. É s�
 ### Jeito 2 — Baixando direto na TV (Downloader)
 
 1. Abra o **Downloader** (ou outro app que baixa arquivos) e baixe o jogo.
-2. O arquivo vai para a pasta **Download** da TV. Não precisa mexer em nada.
-3. Abra o Retro TV. Ele encontra o jogo na pasta Download e o coloca na lista sozinho.
+2. Não precisa procurar o arquivo nem descompactar: se vier em `.7z`, o Retro TV abre sozinho.
+3. Abra o Retro TV. Em alguns segundos o jogo aparece na lista.
 
 > 💡 Se houver um pendrive conectado, os jogos baixados vão para o pendrive, para não encher a memória da TV.
+
+### Jeito 3 — Botão "Procurar jogos"
+
+O jogo não apareceu, ou está em outra pasta? Aperte **☰** no controle remoto (ou use o botão **Procurar jogos**). Ele mostra onde procurou, o que achou e por que algum arquivo não entrou. Em **Escolher arquivo**, você aponta o jogo.
 
 ### Jogos de PlayStation
 
@@ -107,7 +111,7 @@ Sem controle? Dá para navegar com o controle remoto da TV.
 
 ## ❓ Perguntas comuns
 
-**O jogo não apareceu.** Confira se a extensão do arquivo está na tabela acima. Arquivos ainda sendo copiados ou baixados só aparecem quando terminam.
+**O jogo não apareceu.** Use **Procurar jogos**: ele diz o motivo. O formato `.rar` não abre; prefira `.zip` ou `.7z`. Arquivos ainda sendo copiados ou baixados só aparecem quando terminam.
 
 **A TV pediu permissão para "instalar apps desconhecidos".** É normal na primeira atualização: o Android pede uma vez que você libere o Retro TV para instalar a própria atualização.
 

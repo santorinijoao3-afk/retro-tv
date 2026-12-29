@@ -15,8 +15,8 @@ android {
         // 29 = pede acesso às pastas pela janelinha simples (Permitir/Negar): funciona no Fire TV Stick,
         // que não tem a tela "acesso a todos os arquivos"
         targetSdk = 29
-        versionCode = 6
-        versionName = "1.1.2"
+        versionCode = 7
+        versionName = "1.1.3"
         // endereço do arquivinho da atualização (GitHub Releases); vazio = atualização desligada
         // versão pública (GitHub): sem controle ligado, o guia mostra um controle Xbox
         buildConfigField("boolean", "PUBLICA", "${project.findProperty("publica") ?: "false"}")
@@ -41,6 +41,9 @@ android {
 }
 
 dependencies {
+    // jogos compactados em .7z
+    implementation("org.apache.commons:commons-compress:1.27.1")
+    implementation("org.tukaani:xz:1.10")
     implementation(platform("androidx.compose:compose-bom:2026.12.00"))
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.foundation:foundation")

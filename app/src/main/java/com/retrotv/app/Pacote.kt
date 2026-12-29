@@ -1,0 +1,81 @@
+package com.retrotv.app
+
+import org.apache.commons.compress.archivers.sevenz.SevenZFile
+import java.io.File
+import java.io.InputStream
+import java.util.zip.ZipEntry
+import java.util.zip.ZipFile
+import java.util.zip.ZipOutputStream
+
+/** Jogo compactado que precisa ser aberto antes de jogar: qualquer .7z, e CD de PlayStation em .zip. */
+object Pacote {
+    /** O que tirar de dentro: [arquivos] = caminho dentro do pacote -> nome na pasta de jogos. */
+    class Dentro(val plataforma: Plataforma, val arquivos: Map<String, String>, val tamanho: Long, val virarZip: Boolean = false)
+
+    private class Item(val nome: String, val tamanho: Long) {
+        val curto = nome.replace('\\', '/').substringAfterLast('/')
+        val ext = curto.substringAfterLast('.', "").lowercase()
+    }
+
+    private val jaVistos = java.util.concurrent.ConcurrentHashMap<String, java.util.Optional<Dentro>>()
+
+    fun dentro(f: File): Dentro? {
+        if (f.extension.lowercase() !in setOf("7z", "zip")) return null
+        // a lista é conferida de tempos em tempos: olha cada arquivo uma vez só
+        return jaVistos.getOrPut("${f.path}|${f.length()}|${f.lastModified()}") { java.util.Optional.ofNullable(runCatching { olhar(f) }
+            .onFailure { android.util.Log.w("RetroTV", "não abriu ${f.name}: $it") }.getOrNull()) }.orElse(null)
+    }
+
+    private fun olhar(f: File): Dentro? {
+        val sete = f.extension.equals("7z", true)
+        val itens = (if (sete) SevenZFile.builder().setFile(f).get().use { z -> z.entries.filter { !it.isDirectory }.map { Item(it.name, it.size) } }
+            else ZipFile(f).use { z -> z.entries().asSequence().filter { !it.isDirectory }.map { Item(it.name, it.size) }.toList() })
+            .filter { it.curto.isNotEmpty() && !it.curto.startsWith(".") }
+        fun leva(p: Plataforma, l: List<Item>) = Dentro(p, l.associate { it.nome to it.curto }, l.sumOf { it.tamanho })
+        if (itens.any { it.ext in setOf("cue", "chd", "pbp") })
+            return leva(Plataforma.PS1, itens.filter { it.ext in setOf("cue", "chd", "pbp", "m3u", "bin", "img") })
+        if (!sete) return null   // os outros .zip abrem direto, sem descompactar
+        val p = Plataforma.entries.firstOrNull { p -> p != Plataforma.ARCADE && p != Plataforma.PS1 && itens.any { it.ext in p.extensoes && it.ext != "bin" } }
+        if (p != null) {
+            // várias versões do mesmo jogo no pacote: fica só a melhor (português primeiro)
+            val jogos = itens.filter { it.ext in p.extensoes && it.ext != "bin" }.groupBy { Nomes.chave(it.curto.substringBeforeLast('.')) }
+                .map { (_, l) -> l.minBy { i -> if (Nomes.emPortugues(i.curto)) 0 else listOf("USA", "(U)", "World", "Europe", "(E)").indexOfFirst { it in i.curto }.let { if (it < 0) 9 else it + 1 } } }
+            return leva(p, jogos)
+        }
+        itens.singleOrNull()?.takeIf { it.ext == "bin" && it.tamanho <= 8L * 1024 * 1024 }?.let { return leva(Plataforma.MEGA, listOf(it)) }
+        // arcade: o emulador quer o .zip com o nome curto do jogo
+        if (Nomes.arcade.containsKey(f.nameWithoutExtension.lowercase()))
+            return Dentro(Plataforma.ARCADE, mapOf("" to f.nameWithoutExtension.lowercase() + ".zip"), itens.sumOf { it.tamanho }, virarZip = true)
+        return null
+    }
+
+    /** Tira os jogos do pacote para [pasta]. Só aparecem na lista depois de completos. */
+    fun abrir(f: File, d: Dentro, pasta: File) {
+        pasta.mkdirs()
+        check(pasta.usableSpace > d.tamanho + 20L * 1024 * 1024) { "não há espaço livre" }
+        val prontos = mutableListOf<Pair<File, File>>()
+        try {
+            if (d.virarZip) {
+                val nome = d.arquivos.values.first(); val tmp = File(pasta, "$nome.copiando"); prontos += tmp to File(pasta, nome)
+                ZipOutputStream(tmp.outputStream().buffered(1 shl 16)).use { z ->
+                    percorrer(f) { n, i -> z.putNextEntry(ZipEntry(n.replace('\\', '/').substringAfterLast('/'))); i.copyTo(z, 1 shl 16); z.closeEntry() }
+                }
+            } else {
+                percorrer(f) { n, i ->
+                    val nome = d.arquivos[n] ?: return@percorrer
+                    val tmp = File(pasta, "$nome.copiando"); prontos += tmp to File(pasta, nome)
+                    tmp.outputStream().use { o -> i.copyTo(o, 1 shl 16) }
+                }
+                check(prontos.size == d.arquivos.size) { "pacote incompleto" }
+            }
+            // o .cue por último: assim o jogo só entra na lista com o CD inteiro
+            prontos.sortedBy { it.second.extension.lowercase() in setOf("cue", "m3u") }.forEach { (tmp, fim) -> if (fim.exists()) tmp.delete() else check(tmp.renameTo(fim)) { "não renomeou" } }
+        } finally { prontos.forEach { it.first.delete() } }
+    }
+
+    private fun percorrer(f: File, cada: (String, InputStream) -> Unit) {
+        if (f.extension.equals("7z", true)) SevenZFile.builder().setFile(f).get().use { z ->
+            while (true) { val e = z.nextEntry ?: break; if (!e.isDirectory) cada(e.name, z.getInputStream(e)) }
+        } else ZipFile(f).use { z -> z.entries().asSequence().filter { !it.isDirectory }.forEach { e -> z.getInputStream(e).use { cada(e.name, it) } } }
+    }
+}

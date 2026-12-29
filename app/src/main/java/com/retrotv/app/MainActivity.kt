@@ -129,6 +129,19 @@ class MainActivity : ComponentActivity() {
             p.edit().putInt("versao", BuildConfig.VERSION_CODE).apply()
         }
         java.io.File(cacheDir, "atualizacao").deleteRecursively()
+        // jogo que acabou de baixar entra na lista sozinho, mesmo com o app já aberto
+        lifecycleScope.launch {
+            while (true) {
+                delay(8_000)
+                if (descanso || !lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED) || !temPermissao()) continue
+                val b = biblioteca
+                if (withContext(Dispatchers.IO) { runCatching { Organizador.chegouJogo(b, b?.removiveis.orEmpty()) }.getOrDefault(false) }) procurar()
+                // baixou agora há pouco e não deu para abrir: avisa uma vez, com o motivo
+                else withContext(Dispatchers.IO) { runCatching { Organizador.motivos(b) }.getOrDefault(emptyList()) }
+                    .firstOrNull { (f, _) -> System.currentTimeMillis() - f.lastModified() in 0..1_800_000 && avisados.add(f.path) }
+                    ?.let { (_, m) -> android.widget.Toast.makeText(this@MainActivity, m, android.widget.Toast.LENGTH_LONG).show() }
+            }
+        }
         // versão nova? procura uma vez, sem atrasar a abertura
         lifecycleScope.launch {
             delay(4_000)
@@ -184,6 +197,138 @@ class MainActivity : ComponentActivity() {
     override fun onDestroy() { getSystemService(InputManager::class.java).unregisterInputDeviceListener(aparelhos); unregisterReceiver(volumes); super.onDestroy() }
 
     private var novos = emptyList<String>()
+    private val avisados = mutableSetOf<String>()
+    private var procurando by mutableStateOf(false)
+    private var relatorio by mutableStateOf<Organizador.Relatorio?>(null)
+
+    private var copiando by mutableStateOf<String?>(null)
+    private var escolhendo by mutableStateOf(false)
+    private var aberta by mutableStateOf<java.io.File?>(null)      // pasta aberta (null = lista de aparelhos)
+    private var qualConsole by mutableStateOf<java.io.File?>(null) // arquivo sem console reconhecido
+
+    /** Copia os jogos escolhidos para a lista; o original fica onde está. */
+    private fun adicionar(l: List<Pair<java.io.File, Plataforma?>>) {
+        if (copiando != null) return
+        copiando = "Adicionando…"
+        lifecycleScope.launch {
+            val nomes = mutableListOf<String>(); var erro: String? = null
+            for ((i, par) in l.withIndex()) {
+                copiando = if (l.size == 1) "Adicionando ${par.first.name}…" else "Adicionando ${i + 1} de ${l.size}…"
+                withContext(Dispatchers.IO) { runCatching { Organizador.adicionar(Biblioteca.acharOuCriar(this@MainActivity)!!, par.first, par.second!!) } }
+                    .onSuccess { nomes += it }.onFailure { erro = "${par.first.name}: ${it.message ?: "não deu para copiar"}" }
+            }
+            copiando = null; procurando = false; relatorio = null; escolhendo = false; qualConsole = null
+            android.widget.Toast.makeText(this@MainActivity, erro ?: if (nomes.size == 1) "Jogo novo na lista: ${nomes[0]}" else "${nomes.size} jogos novos na lista", android.widget.Toast.LENGTH_LONG).show()
+            procurar()
+        }
+    }
+
+    /** A pessoa anda pelas pastas da TV e do pendrive e aponta o jogo. */
+    @Composable
+    private fun EscolherArquivo() {
+        val aparelhos = remember { Biblioteca.aparelhos(this) }
+        val pasta = aberta
+        val voltar = {
+            when {
+                copiando != null -> Unit
+                qualConsole != null -> qualConsole = null
+                pasta == null -> escolhendo = false
+                aparelhos.any { it.first == pasta } -> aberta = null
+                else -> aberta = pasta.parentFile
+            }
+        }
+        androidx.compose.ui.window.Dialog(voltar, androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
+            val f = remember { FocusRequester() }
+            val arq = qualConsole
+            LaunchedEffect(pasta, arq) { delay(90); runCatching { f.requestFocus() } }
+            Column(Modifier.width(640.dp).height(440.dp).clip(RoundedCornerShape(18.dp)).background(Color(0xFF1A1724)).padding(26.dp).teclasDeMenu { voltar() }) {
+                Text(if (arq != null) "De qual videogame é este jogo?" else "Escolha o jogo", color = Claro, fontSize = 22.sp, fontWeight = FontWeight.Black)
+                Text(copiando ?: arq?.name ?: pasta?.let { p -> aparelhos.first { p.path.startsWith(it.first.path) }.let { a -> a.second + p.path.removePrefix(a.first.path).replace("/", " › ") } } ?: "Onde está o arquivo?",
+                    color = if (copiando != null) Verde else Apagado, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Spacer(Modifier.height(12.dp))
+                androidx.compose.runtime.key(pasta, arq) {
+                    val itens: List<Triple<String, String?, () -> Unit>> = when {
+                        arq != null -> Plataforma.entries.filter { it.aceita(arq.extension.lowercase()) }.map { p -> Triple(p.nome, null) { adicionar(listOf(arq to p)) } }
+                        pasta == null -> aparelhos.map { (d, nome) -> Triple(nome, null) { aberta = d } }
+                        else -> remember { Organizador.conteudo(pasta) }.map { x ->
+                            if (x.isDirectory) Triple("📁  " + x.name, null) { aberta = x }
+                            else Triple(x.name, "${maxOf(1, x.length() / 1_048_576)} MB") { escolheu(x) }
+                        }
+                    }
+                    if (itens.isEmpty()) Text("Nenhum jogo nesta pasta.", color = Apagado, fontSize = 15.sp, modifier = Modifier.padding(bottom = 12.dp))
+                    androidx.compose.foundation.lazy.LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                        items(itens.size) { i -> Botao(itens[i].first, Modifier.fillMaxWidth().then(if (i == 0) Modifier.focusRequester(f) else Modifier), itens[i].second, copiando == null) { itens[i].third() } }
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    Botao(if (pasta == null && arq == null) "Fechar" else "Voltar", if (itens.isEmpty()) Modifier.focusRequester(f) else Modifier, ligado = copiando == null) { voltar() }
+                }
+            }
+        }
+    }
+
+    private fun escolheu(x: java.io.File) {
+        val p = Organizador.plataforma(x)
+        val ext = x.extension.lowercase()
+        when {
+            p != null -> adicionar(listOf(x to p))
+            ext == "zip" || (ext == "bin" && x.length() <= 8L * 1024 * 1024) -> qualConsole = x
+            else -> android.widget.Toast.makeText(this, Organizador.porTipo(x) ?: "${x.name}: este arquivo não abre aqui.", android.widget.Toast.LENGTH_LONG).show()
+        }
+    }
+
+    /** Botão "Procurar jogos": olha tudo de novo e mostra onde procurou e o que achou. */
+    private fun procurarJogos() {
+        if (!temPermissao()) return pedirPermissao()
+        if (procurando) return
+        procurando = true; relatorio = null
+        lifecycleScope.launch {
+            relatorio = withContext(Dispatchers.IO) {
+                Nomes.carregar(this@MainActivity)
+                val b = Biblioteca.achar(this@MainActivity)
+                Organizador.procurarTudo(b, b?.removiveis.orEmpty())
+            }
+            procurar()
+        }
+    }
+
+    @Composable
+    private fun ProcurarJogos() {
+        val f = remember { FocusRequester() }
+        val fechar = { if (copiando == null) { procurando = false; relatorio = null } }
+        androidx.compose.ui.window.Dialog(fechar, androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
+            LaunchedEffect(relatorio) { delay(60); runCatching { f.requestFocus() } }
+            Column(Modifier.width(620.dp).clip(RoundedCornerShape(18.dp)).background(Color(0xFF1A1724)).padding(28.dp).teclasDeMenu { fechar() }) {
+                val r = relatorio
+                Text(when { r == null -> "Procurando jogos…"; r.novos.isEmpty() -> "Nenhum jogo novo"; r.novos.size == 1 -> "1 jogo novo na lista"; else -> "${r.novos.size} jogos novos na lista" },
+                    color = Claro, fontSize = 24.sp, fontWeight = FontWeight.Black)
+                if (r != null) {
+                    if (r.novos.isNotEmpty()) { Spacer(Modifier.height(6.dp)); Text(r.novos.joinToString(", "), color = Verde, fontSize = 15.sp, maxLines = 3, overflow = TextOverflow.Ellipsis) }
+                    Spacer(Modifier.height(16.dp))
+                    Text("Onde procurei", color = Amarelo, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                    r.pastas.forEach { (nome, achou) ->
+                        Row(Modifier.fillMaxWidth().padding(top = 5.dp)) { Text(nome, color = Claro, fontSize = 15.sp, modifier = Modifier.weight(1f)); Text(achou, color = Apagado, fontSize = 15.sp) }
+                    }
+                    if (r.problemas.isNotEmpty()) {
+                        Spacer(Modifier.height(14.dp))
+                        Text("O que não entrou", color = Amarelo, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                        r.problemas.take(4).forEach { Text(it, color = Claro.copy(alpha = .85f), fontSize = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 5.dp)) }
+                        if (r.problemas.size > 4) Text("e mais ${r.problemas.size - 4}", color = Apagado, fontSize = 13.sp, modifier = Modifier.padding(top = 5.dp))
+                    }
+                }
+                Spacer(Modifier.height(20.dp))
+                copiando?.let { Text(it, color = Verde, fontSize = 15.sp, fontWeight = FontWeight.SemiBold); Spacer(Modifier.height(12.dp)) }
+                Row {
+                    val outros = r?.outros.orEmpty()
+                    if (outros.isNotEmpty()) {
+                        Botao(if (outros.size == 1) "Adicionar 1 jogo" else "Adicionar ${outros.size} jogos", Modifier.focusRequester(f), ligado = copiando == null) { adicionar(outros.map { it to Organizador.plataforma(it) }) }
+                        Spacer(Modifier.width(12.dp))
+                    }
+                    if (r != null) { Botao("Escolher arquivo", ligado = copiando == null) { fechar(); aberta = null; escolhendo = true }; Spacer(Modifier.width(12.dp)) }
+                    Botao("Fechar", if (outros.isEmpty()) Modifier.focusRequester(f) else Modifier, ligado = copiando == null) { fechar() }
+                }
+            }
+        }
+    }
 
     private fun procurar() {
         // a janelinha de permissão aparece sozinha na primeira vez (o Android não deixa liberar sem a pessoa apertar)
@@ -245,6 +390,8 @@ class MainActivity : ComponentActivity() {
             if (e.action == KeyEvent.ACTION_DOWN) runCatching { legal.requestFocus() }.onFailure { x -> android.util.Log.e("RetroTV", "legal", x) }
             return true
         }
+        // botão ☰ do controle remoto (Fire TV e outros): procurar jogos
+        if (e.keyCode == KeyEvent.KEYCODE_MENU) { if (e.action == KeyEvent.ACTION_UP) procurarJogos(); return true }
         when (Controle.menu(e)) {
             Controle.Menu.OK -> return super.dispatchKeyEvent(KeyEvent(e.downTime, e.eventTime, e.action, KeyEvent.KEYCODE_DPAD_CENTER, e.repeatCount))
             Controle.Menu.VOLTAR -> { if (e.action == KeyEvent.ACTION_UP) onBackPressedDispatcher.onBackPressed(); return true }
@@ -296,7 +443,7 @@ class MainActivity : ComponentActivity() {
                 if (n.novidades.isNotBlank()) { Spacer(Modifier.height(10.dp)); Text(n.novidades, color = Claro.copy(alpha = .8f), fontSize = 15.sp) }
                 Spacer(Modifier.height(8.dp))
                 Text("Você está na versão ${BuildConfig.VERSION_NAME}. Seus jogos e progressos continuam onde estão.", color = Apagado, fontSize = 13.sp)
-                (erroAtualizacao ?: Atualizacao.erro)?.let { Spacer(Modifier.height(10.dp)); Text(it, color = Amarelo, fontSize = 14.sp) }
+                (erroAtualizacao ?: Atualizacao.erroNaTela.collectAsState().value)?.let { Spacer(Modifier.height(10.dp)); Text(it, color = Amarelo, fontSize = 14.sp) }
                 if (apkBaixado != null || baixando >= 0) { Spacer(Modifier.height(10.dp)); Text("Depois de instalar, é só abrir o Retro TV de novo.", color = Claro, fontSize = 14.sp, fontWeight = FontWeight.SemiBold) }
                 Spacer(Modifier.height(20.dp))
                 Row {
@@ -314,9 +461,9 @@ class MainActivity : ComponentActivity() {
         when (situacao) {
             Situacao.PROCURANDO -> Unit
             Situacao.SEM_PERMISSAO -> Aviso("O Retro TV precisa ler o pendrive", "Permita o acesso aos arquivos para mostrar seus jogos.", "Permitir") { pedirPermissao() }
-            Situacao.SEM_PENDRIVE -> Aviso("Nenhum jogo encontrado", "Conecte um pendrive com jogos ou baixe um jogo na TV (pelo Downloader, por exemplo). O Retro TV reconhece e organiza sozinho.", "Procurar de novo") { procurar() }
+            Situacao.SEM_PENDRIVE -> Aviso("Nenhum jogo encontrado", "Conecte um pendrive com jogos ou baixe um jogo na TV (pelo Downloader, por exemplo). O Retro TV reconhece e organiza sozinho.", "Procurar jogos") { procurarJogos() }
             Situacao.PRONTO -> if (jogos.isEmpty())
-                Aviso("Nenhum jogo ainda", "Coloque os jogos no pendrive (pode ser solto ou na pasta RetroTV) ou baixe na TV pelo Downloader. Eles aparecem aqui sozinhos.", "Procurar de novo") { procurar() }
+                Aviso("Nenhum jogo ainda", "Coloque os jogos no pendrive (pode ser solto ou na pasta RetroTV) ou baixe na TV pelo Downloader. Eles aparecem aqui sozinhos.", "Procurar jogos") { procurarJogos() }
             else Lista()
         }
         if (situacao == Situacao.PRONTO && livreMb < 300) Row(
@@ -335,6 +482,12 @@ class MainActivity : ComponentActivity() {
                     color = Claro.copy(alpha = .75f), fontSize = 11.sp)
             }
         }
+        Organizador.abrindo.collectAsState().value?.let {
+            Text("Preparando $it…", color = Claro, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 40.dp).widthIn(max = 640.dp).background(Color(0xFF2A2537), RoundedCornerShape(12.dp)).padding(horizontal = 18.dp, vertical = 10.dp))
+        }
+        if (procurando) ProcurarJogos()
+        if (escolhendo) EscolherArquivo()
         perguntar?.let { Pergunta(it) }
         if (nova != null && !descanso && !abertura) NovaVersao(nova!!)
         if (avisoLegal) AvisoLegal()
@@ -435,6 +588,7 @@ class MainActivity : ComponentActivity() {
             Box(Modifier.fillMaxWidth().padding(start = 48.dp, end = 40.dp, top = 4.dp, bottom = 8.dp)) {
                 Text("© 2026 Retro TV ${BuildConfig.VERSION_NAME} — Desenvolvido por Thiago Cesar. Todos os direitos reservados.", color = Apagado, fontSize = 12.sp, maxLines = 1,
                     textAlign = TextAlign.Center, modifier = Modifier.align(Alignment.Center))
+                Aba("Procurar jogos", false, Modifier.align(Alignment.CenterStart).onFocusChanged { if (it.isFocused) focoNaGrade = false }, tamanho = 12) { procurarJogos() }
                 Aba("Aviso legal", false, Modifier.align(Alignment.CenterEnd).focusRequester(legal).onFocusChanged { if (it.isFocused) focoNaGrade = false }, tamanho = 12) { avisoLegal = true }
             }
         }

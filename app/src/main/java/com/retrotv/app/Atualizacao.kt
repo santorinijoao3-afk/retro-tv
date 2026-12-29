@@ -8,8 +8,6 @@ import android.provider.Settings
 import android.util.Log
 import androidx.core.content.FileProvider
 import org.json.JSONObject
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
@@ -61,7 +59,8 @@ object Atualizacao {
         "Ou instale pelo Downloader digitando is.gd/retrotvbr — seus jogos não se perdem."
 
     /** Erro do instalador para mostrar no aviso (vem do Instalador, a qualquer hora). */
-    var erro by androidx.compose.runtime.mutableStateOf<String?>(null)
+    val erroNaTela = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
+    var erro: String? by erroNaTela::value
 
     /** Jeito oficial do Android (PackageInstaller): funciona no Fire TV e devolve o erro, se houver. */
     fun instalar(c: Context, apk: File) {

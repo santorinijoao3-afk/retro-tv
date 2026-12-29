@@ -98,6 +98,16 @@ class Biblioteca(val raiz: File, val removiveis: List<File> = emptyList()) {
     }.sortedBy { Nomes.chave(it.titulo) }
 
     companion object {
+        /** Memória da TV e pendrives, para a pessoa escolher um arquivo. */
+        fun aparelhos(c: Context): List<Pair<File, String>> = c.getExternalFilesDirs(null).filterNotNull()
+            .filter { Environment.getExternalStorageState(it) == Environment.MEDIA_MOUNTED }
+            .map { File(it.path.substringBefore("/Android/")) to (if (Environment.isExternalStorageRemovable(it)) "Pendrive" else "Memória da TV") }
+
+        /** Como [achar], mas cria a pasta RetroTV na memória da TV se ainda não existir (a pessoa apontou um jogo). */
+        fun acharOuCriar(c: Context): Biblioteca? = achar(c) ?: run {
+            File(Environment.getExternalStorageDirectory(), "RetroTV/jogos/snes").mkdirs(); achar(c)
+        }
+
         fun achar(c: Context): Biblioteca? {
             val volumes = c.getExternalFilesDirs(null).filterNotNull()
                 .filter { Environment.getExternalStorageState(it) == Environment.MEDIA_MOUNTED }
