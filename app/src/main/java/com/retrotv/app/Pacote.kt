@@ -19,22 +19,43 @@ object Pacote {
 
     private val jaVistos = java.util.concurrent.ConcurrentHashMap<String, java.util.Optional<Dentro>>()
 
+    /**
+     * O tipo de verdade, pelos primeiros bytes. Quando o site não manda o nome, o app Downloader
+     * salva o .zip como "output.bin": pelo nome pareceria Mega Drive, mas é um pacote.
+     */
+    fun tipo(f: File): String {
+        val ext = f.extension.lowercase()
+        val c = ByteArray(6)
+        val lidos = runCatching { f.inputStream().use { it.read(c) } }.getOrDefault(0)
+        if (lidos < 6) return ext
+        fun b(i: Int) = c[i].toInt() and 0xFF
+        return when {
+            b(0) == 0x50 && b(1) == 0x4B && b(2) == 3 && b(3) == 4 -> "zip"
+            b(0) == 0x37 && b(1) == 0x7A && b(2) == 0xBC && b(3) == 0xAF && b(4) == 0x27 && b(5) == 0x1C -> "7z"
+            b(0) == 0x52 && b(1) == 0x61 && b(2) == 0x72 && b(3) == 0x21 -> "rar"
+            else -> ext
+        }
+    }
+
+    /** Pacote com nome errado (output.bin): abre e o jogo ganha o nome de verdade, que traz capa e título. */
+    fun disfarcado(f: File) = tipo(f).let { it in setOf("zip", "7z", "rar") && it != f.extension.lowercase() }
+
     fun dentro(f: File): Dentro? {
-        if (f.extension.lowercase() !in setOf("7z", "zip")) return null
+        if (tipo(f) !in setOf("7z", "zip")) return null
         // a lista é conferida de tempos em tempos: olha cada arquivo uma vez só
         return jaVistos.getOrPut("${f.path}|${f.length()}|${f.lastModified()}") { java.util.Optional.ofNullable(runCatching { olhar(f) }
             .onFailure { android.util.Log.w("RetroTV", "não abriu ${f.name}: $it") }.getOrNull()) }.orElse(null)
     }
 
     private fun olhar(f: File): Dentro? {
-        val sete = f.extension.equals("7z", true)
+        val sete = tipo(f) == "7z"
         val itens = (if (sete) SevenZFile.builder().setFile(f).get().use { z -> z.entries.filter { !it.isDirectory }.map { Item(it.name, it.size) } }
             else ZipFile(f).use { z -> z.entries().asSequence().filter { !it.isDirectory }.map { Item(it.name, it.size) }.toList() })
             .filter { it.curto.isNotEmpty() && !it.curto.startsWith(".") }
         fun leva(p: Plataforma, l: List<Item>) = Dentro(p, l.associate { it.nome to it.curto }, l.sumOf { it.tamanho })
         if (itens.any { it.ext in setOf("cue", "chd", "pbp") })
             return leva(Plataforma.PS1, itens.filter { it.ext in setOf("cue", "chd", "pbp", "m3u", "bin", "img") })
-        if (!sete) return null   // os outros .zip abrem direto, sem descompactar
+        if (!sete && !disfarcado(f)) return null   // os outros .zip abrem direto, sem descompactar
         val p = Plataforma.entries.firstOrNull { p -> p != Plataforma.ARCADE && p != Plataforma.PS1 && itens.any { it.ext in p.extensoes && it.ext != "bin" } }
         if (p != null) {
             // várias versões do mesmo jogo no pacote: fica só a melhor (português primeiro)
@@ -74,7 +95,7 @@ object Pacote {
     }
 
     private fun percorrer(f: File, cada: (String, InputStream) -> Unit) {
-        if (f.extension.equals("7z", true)) SevenZFile.builder().setFile(f).get().use { z ->
+        if (tipo(f) == "7z") SevenZFile.builder().setFile(f).get().use { z ->
             while (true) { val e = z.nextEntry ?: break; if (!e.isDirectory) cada(e.name, z.getInputStream(e)) }
         } else ZipFile(f).use { z -> z.entries().asSequence().filter { !it.isDirectory }.forEach { e -> z.getInputStream(e).use { cada(e.name, it) } } }
     }

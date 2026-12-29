@@ -113,7 +113,7 @@ object Organizador {
         .sortedWith(compareBy({ !it.isDirectory }, { it.name.lowercase() }))
 
     fun porTipo(f: File): String? =
-        when (f.extension.lowercase()) {
+        when (Pacote.tipo(f)) {
             "rar" -> "${f.name}: o formato .rar não abre aqui. Baixe em .zip, .7z ou o jogo solto."
             "7z" -> "${f.name}: não reconheci um jogo dentro deste .7z."
             "zip" -> "${f.name}: não reconheci um jogo dentro deste .zip."
@@ -138,7 +138,9 @@ object Organizador {
                     .forEach { add(it); add(File(it, "jogos")) }
             }
         }.distinct()
-        return (origens.flatMap(::soltos) + baixados()).distinctBy { it.path }
+        // "output.bin" que a versão 1.1.3 guardou fechado na pasta do Mega Drive: abre agora
+        val disfarcados = Plataforma.entries.flatMap { soltos(b.jogos(it)) }.filter(Pacote::disfarcado)
+        return (origens.flatMap(::soltos) + baixados() + disfarcados).distinctBy { it.path }
     }
 
     private fun organizarTudo(b: Biblioteca, volumes: List<File>): List<String> {
@@ -148,7 +150,8 @@ object Organizador {
             val p = plataforma(f) ?: continue
             runCatching {
                 Pacote.dentro(f)?.let { d ->
-                    if (jaTem(b, p, f)) return@runCatching
+                    // pacote com nome errado que já virou jogo: sai da lista (não abriria)
+                    if (jaTem(b, p, f)) { if (Pacote.disfarcado(f)) f.delete(); return@runCatching }
                     abrirPacote(f, d, b.jogos(p))
                     f.delete()   // o jogo já está na lista, fora do pacote
                     novos += titulos(d)
@@ -181,14 +184,15 @@ object Organizador {
 
     /** De qual console é o arquivo, pelo tipo (e, no .zip, pelo que tem dentro). */
     fun plataforma(f: File): Plataforma? {
-        val ext = f.extension.lowercase()
+        val ext = Pacote.tipo(f)
         if (ext == "bin") {
             // .bin com .cue do lado é CD de PlayStation (vai junto com o .cue); sozinho e pequeno é Mega Drive
             if (temCue(f)) return null
             return if (f.length() <= 8L * 1024 * 1024) Plataforma.MEGA else null
         }
         if (ext == "7z") return Pacote.dentro(f)?.plataforma
-        if (ext == "zip") return Pacote.dentro(f)?.plataforma ?: doZip(f)
+        // com nome errado, só entra se der para abrir (fechado, o emulador não abriria)
+        if (ext == "zip") return Pacote.dentro(f)?.plataforma ?: if (Pacote.disfarcado(f)) null else doZip(f)
         return Plataforma.entries.firstOrNull { p -> p != Plataforma.ARCADE && ext in p.extensoes && (ext != "bin") }
     }
 
