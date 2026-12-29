@@ -1,0 +1,58 @@
+# nome do arquivo|botão=o que faz|...   botões pela letra do controle do Thiago: X A B Y L R ZL ZR - + D (direcional)
+# comandos conferidos em guias dos jogos (27/12/2026); jogo sem linha aqui mostra só os botões do console
+dino|B=Atacar|A=Pular|B+A=Golpe especial (gasta vida)|-=Colocar ficha
+mspacman|D=Andar no labirinto|-=Colocar ficha
+kof97|B=Soco fraco|A=Chute fraco|Y=Soco forte|X=Chute forte|-=Colocar ficha
+kof98|B=Soco fraco|A=Chute fraco|Y=Soco forte|X=Chute forte|-=Colocar ficha
+kof2002|B=Soco fraco|A=Chute fraco|Y=Soco forte|X=Chute forte|-=Colocar ficha
+Super Mario Bros. 3 (USA) (Rev 1)|A=Pular e voar|B=Correr, atirar e segurar o casco
+Flintstones, The (Europe)|Y=Pular|A=Pular|B=Bater com o tacape
+Golden Axe (World) (Rev A) (BR)|Y=Magia|B=Atacar|A=Pular|B+A=Golpe especial
+Golden Axe II (World) (BR)|Y=Magia|B=Atacar|A=Pular|B+A=Golpe especial
+Golden Axe III (Japan) (BR)|Y=Magia|B=Atacar|A=Pular|B+A=Golpe especial
+Revenge of Shinobi, The (USA, Europe) (Rev B)|Y=Magia ninja|B=Atacar|A=Pular
+Shinobi III - Return of the Ninja Master (USA) (BR)|Y=Magia ninja|B=Atacar|A=Pular
+Sonic The Hedgehog (USA, Europe) (BR)|Y=Pular|B=Pular|A=Pular
+Tiny Toon Adventures - Buster's Hidden Treasure (USA)|Y=Chamar o ajudante|B=Deslizar correndo|A=Pular
+Disney Collection, The - QuackShot Starring Donald Duck + Castle of Illusion Starring Mickey Mouse (Europe)|Y=Donald corre, Mickey joga objeto|B=Donald atira, Mickey joga objeto|A=Pular|+=Donald: armas e itens
+Street Fighter II' - Special Champion Edition (Europe)|L=Soco fraco|X=Soco médio|R=Soco forte|Y=Chute fraco|B=Chute médio|A=Chute forte
+Teenage Mutant Ninja Turtles - The Hyperstone Heist (USA)|Y=Atacar|B=Pular|A=Correr|Y+B=Golpe especial (gasta vida)
+Bugs Bunny - Lost in Time (USA) (En,Fr,Es)|B=Pular|A=Usar as orelhas|Y=Chutar|X=Ver pelos olhos do Pernalonga|L=Rolar|R=Mexer nos objetos
+CTR - Crash Team Racing (USA)|B=Acelerar|Y=Frear|A=Usar o item|X=Mapa e velocímetro|L=Pular e derrapar|R=Pular e derrapar|ZL=Mudar a câmera|ZR=Olhar para trás
+Crash Bandicoot (USA)|B=Pular|Y=Girar|A=Girar|X=Ver frutas e vidas|-=Voltar ao mapa (no pause)
+Crash Bandicoot - Warped (USA) (BR)|B=Pular|Y=Girar|A=Abaixar|R=Abaixar|X=Ver frutas e vidas|ZL+A=Bazuca (depois de ganhar)
+Crash Bandicoot 2 - Cortex Strikes Back (USA) (BR)|B=Pular|Y=Girar|A=Abaixar|R=Abaixar|X=Ver frutas e vidas
+Crash Bash (USA)|B=Pular|Y=Chutar, atirar ou empurrar|A=Pegar e jogar caixas|L=Acelerar a nave|R=Acelerar a nave
+Disney's Hercules Action Game (USA) (Rerelease)|B=Pular|Y=Espada|A=Soco|X=Soco forte|L=Trocar o poder|R=Trocar o poder
+Disney's Tarzan (USA)|B=Pular e soltar o cipó|Y=Jogar fruta por cima|X=Jogar fruta por baixo|A=Bater no chão|L=Cortar com a faca|R=Estocar com a faca|ZL=Trocar a fruta|ZR=Trocar a fruta
+Disney-Pixar A Bug's Life (USA)|B=Pular|Y=Jogar frutinha, pegar semente|X=Trocar a cor da semente|R=Trocar a planta|L=Câmera atrás do Flik|ZR=Andar devagar
+Disney-Pixar Toy Story 2 - Buzz Lightyear to the Rescue! (USA)|B=Pular (2 vezes: pulo duplo)|Y=Laser (segure: mais forte)|A=Girar (no ar: pisar)|L=Mirar|R=Travar a mira|ZL=Câmera para a esquerda|ZR=Câmera para a direita
+Jackie Chan Stuntmaster (USA)|B=Pular|Y=Soco|X=Chute|A=Agarrar e jogar|R=Rolar|L=Contra-ataque|ZR=Andar de lado|ZL=Ver a situação
+Marvel vs. Capcom - Clash of Super Heroes (USA)|Y=Soco fraco|X=Soco médio|R=Soco forte|B=Chute fraco|A=Chute médio|ZR=Chute forte|L=Os 3 socos juntos|ZL=Os 3 chutes juntos
+Scooby-Doo and the Cyber Chase (USA)|B=Pular (2 vezes: pulo duplo)|Y=Jogar torta|A=Abaixar|X=Receber mensagens
+Shrek Treasure Hunt (USA)|B=Pular|A=Ação nos joguinhos|R=Andar|-=Mapa
+Space Jam (USA)|B=Passar e roubar a bola|A=Arremessar e pular|Y=Trocar de jogador|L=Turbo|R=Turbo|ZL=Turbo|ZR=Turbo
+Vigilante 8 (USA) (BR)|B=Acelerar|Y=Frear|A=Escolher o alvo|X=Olhar para trás|L=Arma anterior|R=Próxima arma|ZL=Atirar com a arma|ZR=Metralhadora|-=Mudar a câmera
+Vigilante 8 - 2nd Offense (USA)|B=Acelerar|Y=Freio de mão|A=Escolher o alvo|X=Olhar para trás|L=Trocar a arma|R=Trocar a arma|ZL=Atirar com a arma|ZR=Metralhadora|-=Mudar a câmera
+Disney's Atlantis - The Lost Empire (USA)|B=Pular e nadar|Y=Soco|A=Atirar e mergulhar|X=Procurar|L=Abaixar|R=Mirar|-=Abrir a mochila
+Disney's Lilo & Stitch (USA)|B=Pular|A=Cuspir (Lilo: feitiço)|X=Rolar (Lilo: feitiço especial)|Y=Girar (Lilo: pegar o pote)|L=Ver a situação|-=Mapa
+Disney's The Lion King - Simba's Mighty Adventure (USA)|B=Pular|Y=Rolar (no ar: dar o bote)|A=Rugir|R=Andar devagar
+Thrasher - Skate and Destroy (USA)|B=Deslizar no corrimão|X=Manobra de girar o skate|A=Agarrar o skate no ar|Y=Aterrissar (aperte antes do chão)
+Aladdin (USA) (BR)|B=Pular|A=Jogar maçã|Y=Correr|R=Planar com o tapete (segure)
+Donkey Kong Country (BR)|B=Pular|Y=Rolar, correr e pegar barril|A=Descer do animal|-=Trocar Donkey e Diddy
+Donkey Kong Country 2 - Diddy's Kong Quest (USA) (Rev 1) (BR)|B=Pular|Y=Correr e pegar barril|A=Subir no ombro do parceiro|X=Descer do animal|-=Trocar Diddy e Dixie
+Donkey Kong Country 3 - Dixie Kong's Double Trouble! (USA)|B=Pular|Y=Rolar, girar e pegar barril|A=Subir no ombro do parceiro|X=Descer do animal|-=Trocar Dixie e Kiddy
+Super Mario Kart (USA) (BR)|B=Acelerar|Y=Frear|A=Usar o item|X=Retrovisor|L=Pular e derrapar|R=Pular e derrapar
+Super Mario World (USA) (BR)|B=Pular|A=Pular girando|Y=Correr, atirar e segurar|X=Correr, atirar e segurar|L=Olhar para a esquerda|R=Olhar para a direita|-=Usar o item guardado
+Super Mario All-Stars + Super Mario World (USA)|B=Pular|Y=Correr, atirar e segurar
+2 Games in 1 - Monsters, Inc. + Finding Nemo (USA)|A=Monstros: pular. Nemo: nadar rápido|B=Monstros: abrir porta. Nemo: rabada|R=Monstros: rugir|L=Monstros: arma do riso|-=Monstros: mapa
+Avatar - The Last Airbender (USA)|A=Falar e pegar itens|B=Atacar com o cajado|L=Página anterior do menu|R=Próxima página do menu|-=Trocar de personagem
+Teenage Mutant Ninja Turtles 2 - Battle Nexus (USA)|A=Pular|B=Atacar|R=Golpe secreto (gasta vida)|L=Olhar em volta
+Tony Hawk's Pro Skater 3 (USA, Europe)|B=Pular (segure e solte)|A=Deslizar no corrimão|L=Manobra de girar o skate|R=Agarrar o skate no ar
+Mortal Kombat (World) (BR)|Y=Soco (com a seta para frente: soco alto)|B=Chute baixo|A=Chute alto|+=Defender
+Mortal Kombat II (World)|Y=Soco (com a seta para frente: soco alto)|B=Chute baixo|A=Chute alto|+=Defender
+Sonic 3D Blast (USA, Europe) (BR)|A=Pular|Y=Pular|B=Girar e disparar
+Final Fight 2 (USA) (BR)|Y=Bater e pegar item|B=Pular|Y+B=Golpe especial (gasta vida)
+Top Gear 3000 (USA) (BR)|X=Acelerar|Y=Frear|A=Usar a arma ou o turbo|L=Arma anterior|R=Próxima arma
+Goof Troop (USA) (BR)|B=Pegar, jogar e chutar bloco|Y=Usar o item|L=Trocar de item (1 jogador)
+Mask, The (USA) (BR)|Y=Soco|B=Pular|A=Tornado|X=Marreta|L=Andar de fininho|R=Correr

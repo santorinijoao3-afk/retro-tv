@@ -1,0 +1,60 @@
+# nome do arquivo (sem extensão) | ano | jogadores | resumo curto em português
+dino|1993|até 3 jogadores juntos|Jack e seus amigos enfrentam caçadores e dinossauros num mundo selvagem. Briga de rua clássica de fliperama.
+mspacman|1982|até 2 jogadores, revezando|Coma todas as bolinhas do labirinto e fuja dos fantasmas. Pegue as frutas para ganhar pontos extras.
+Dahna - Megami Tanjou (Japan)|1991|1 jogador|A guerreira Dahna enfrenta um império maligno com sua espada, em fases de ação e aventura.
+Flintstones, The (Europe)|1993|1 jogador|Fred Flintstone atravessa a Idade da Pedra atrás das peças perdidas do seu carro.
+Golden Axe (World) (Rev A) (BR)|1989|até 2 jogadores juntos|Três heróis partem para derrotar Death Adder e salvar o rei e a princesa. Montarias e magias!
+Golden Axe II (World) (BR)|1991|até 2 jogadores juntos|Dark Guld roubou o Golden Axe. Os três guerreiros voltam para recuperá-lo, com novas magias.
+Golden Axe III (Japan) (BR)|1993|até 2 jogadores juntos|Os heróis foram amaldiçoados pelo Príncipe da Escuridão. Escolha caminhos diferentes e quebre a maldição.
+Mortal Kombat (World) (BR)|1993|até 2 jogadores juntos|Lutadores de vários mundos disputam o torneio de Shang Tsung. Golpes especiais e os famosos fatalities.
+Mortal Kombat II (World)|1994|até 2 jogadores juntos|O torneio agora é no Outworld de Shao Kahn. Mais lutadores, cenários e golpes finais.
+Revenge of Shinobi, The (USA, Europe) (Rev B)|1989|1 jogador|O ninja Joe Musashi enfrenta a organização Neo Zeed para resgatar sua noiva.
+Shinobi III - Return of the Ninja Master (USA) (BR)|1993|1 jogador|Joe Musashi volta para acabar de vez com a Neo Zeed. Corre, pula paredes e até surfa!
+Sonic The Hedgehog (USA, Europe) (BR)|1991|1 jogador|O ouriço mais rápido do mundo corre para libertar os animais presos pelo Dr. Robotnik.
+Tiny Toon Adventures - Buster's Hidden Treasure (USA)|1993|1 jogador|Buster Bunny explora ilhas e cavernas para impedir Montana Max de achar o tesouro.
+Super Mario Bros. 3 (USA) (Rev 1)|1988|até 2 jogadores, revezando|Mario e Luigi atravessam oito mundos para salvar os reis do Bowser. Roupa de guaxinim para voar!
+Bugs Bunny - Lost in Time (USA) (En,Fr,Es)|1999|1 jogador|Pernalonga cai numa máquina do tempo e precisa voltar para casa passando por várias épocas.
+CTR - Crash Team Racing (USA)|1999|até 4 jogadores juntos|Corrida de kart com Crash e sua turma. Use itens, faça derrapagens e vença o alienígena Nitros Oxide.
+Crash Bandicoot (USA)|1996|1 jogador|Crash atravessa as ilhas para salvar sua namorada Tawna do malvado Dr. Neo Cortex.
+Crash Bandicoot - Warped (USA) (BR)|1998|1 jogador|Crash e Coco viajam no tempo para juntar os cristais antes de Cortex e Uka Uka.
+Crash Bandicoot 2 - Cortex Strikes Back (USA) (BR)|1997|1 jogador|Cortex volta e engana Crash para juntar cristais. Novas fases, deslizes e mais aventura.
+Crash Bash (USA)|2000|até 4 jogadores juntos|Crash e seus amigos se enfrentam em minijogos de arena. Ótimo para jogar em turma.
+Disney's Aladdin in Nasira's Revenge (USA)|2001|1 jogador|A feiticeira Nasira, irmã de Jafar, quer vingança. Aladdin precisa salvar Agrabah de novo.
+Disney's Hercules Action Game (USA) (Rerelease)|1997|1 jogador|Hércules passa por provas para virar um verdadeiro herói e enfrentar Hades.
+Disney's Tarzan (USA)|1999|1 jogador|Acompanhe Tarzan da infância à vida adulta, deslizando por cipós e árvores da selva.
+Disney-Pixar A Bug's Life (USA)|1998|1 jogador|A formiga Flik junta a coragem para proteger a colônia dos gafanhotos de Hopper.
+Disney-Pixar Toy Story 2 - Buzz Lightyear to the Rescue! (USA)|1999|1 jogador|Woody foi levado! Buzz sai pela cidade para resgatar o amigo.
+Disney-Pixar Toy Story Racer (USA)|2001|até 2 jogadores juntos|Os brinquedos de Toy Story apostam corrida pela casa e pela cidade.
+Jackie Chan Stuntmaster (USA)|2000|1 jogador|Jackie Chan luta pelas ruas de Nova York para salvar o avô, com acrobacias e muito kung fu.
+Marvel vs. Capcom - Clash of Super Heroes (USA)|2000|até 2 jogadores juntos|Heróis da Marvel e lutadores da Capcom em duplas, com golpes enormes e muita ação.
+Scooby-Doo and the Cyber Chase (USA)|2001|1 jogador|Scooby e Salsicha são puxados para dentro de um videogame e enfrentam o Fantasma Virtual.
+Shrek Treasure Hunt (USA)|2002|1 jogador|Shrek procura os presentes de Fiona espalhados pelo reino, com minijogos pelo caminho.
+Space Jam (USA)|1996|até 2 jogadores juntos|Michael Jordan e os Looney Tunes jogam basquete contra os alienígenas Monstars.
+Vigilante 8 (USA) (BR)|1998|até 2 jogadores juntos|Batalha de carros armados nos anos 70. Escolha seu veículo e destrua os rivais.
+Vigilante 8 - 2nd Offense (USA)|1999|até 2 jogadores juntos|Mais carros, armas e cenários na batalha de carros, agora com viagem no tempo.
+Aladdin (USA) (BR)|1993|1 jogador|Aladdin corre por Agrabah para salvar a princesa Jasmine do vilão Jafar, com a ajuda do Gênio.
+Donkey Kong Country (BR)|1994|até 2 jogadores juntos|Donkey e Diddy Kong partem para recuperar as bananas roubadas pelo Rei K. Rool.
+Donkey Kong Country 2 - Diddy's Kong Quest (USA) (Rev 1) (BR)|1995|até 2 jogadores juntos|Diddy e Dixie Kong viajam até a ilha dos piratas para resgatar Donkey Kong.
+Donkey Kong Country 3 - Dixie Kong's Double Trouble! (USA)|1996|até 2 jogadores juntos|Dixie e o bebê Kiddy procuram Donkey e Diddy, que sumiram pelas terras do norte.
+Super Mario Kart (USA) (BR)|1992|até 2 jogadores juntos|Mario e sua turma correm de kart com cascos, bananas e cogumelos. Disputa, batalha e contra o tempo.
+Super Mario World (USA) (BR)|1990|até 2 jogadores, revezando|Mario e Yoshi atravessam a Dinosaur Land para salvar a princesa Peach do Bowser.
+kof97|1997|até 2 jogadores juntos|Times de três lutadores disputam o torneio King of Fighters, com a saga de Orochi e a Banda Orochi.
+kof98|1998|até 2 jogadores juntos|O "Dream Match": quase todos os lutadores da série juntos, em times de três. Um dos melhores jogos de luta.
+kof2002|2002|até 2 jogadores juntos|Mais um Dream Match, sem história: monte seu time de três com os favoritos e use os golpes MAX2.
+2 Games in 1 - Monsters, Inc. + Finding Nemo (USA)|2004|1 jogador|Dois jogos num cartucho: ajude Sulley e Mike a levar a Boo para casa em Monstros S.A. e nade com o Nemo pelo oceano em Procurando Nemo.
+Avatar - The Last Airbender (USA)|2006|1 jogador|Aventura de Avatar: A Lenda de Aang. Controle Aang e seus amigos, use os poderes dos elementos e enfrente a Nação do Fogo.
+Teenage Mutant Ninja Turtles 2 - Battle Nexus (USA)|2004|1 jogador|Ação das Tartarugas Ninja: escolha Leonardo, Raphael, Donatello ou Michelangelo e lute contra o Clã do Pé.
+Tony Hawk's Pro Skater 3 (USA, Europe)|2001|1 jogador|Skate com Tony Hawk e outros astros: faça manobras radicais, junte pontos e cumpra desafios em várias pistas.
+Sonic 3D Blast (USA, Europe) (BR)|1996|1 jogador|Sonic em visão de cima, em 3D: resgate os passarinhos Flickies das garras do Dr. Robotnik e leve todos até o anel gigante.
+Disney Collection, The - QuackShot Starring Donald Duck + Castle of Illusion Starring Mickey Mouse (Europe)|1996|1 jogador|Dois clássicos da Disney num cartucho: Pato Donald caçando tesouros em QuackShot e Mickey salvando a Minnie no Castelo da Ilusão.
+Street Fighter II' - Special Champion Edition (Europe)|1993|até 2 jogadores juntos|O clássico da luta: escolha Ryu, Ken, Chun-Li, Guile e outros lutadores e vença o torneio mundial até enfrentar o M. Bison.
+Teenage Mutant Ninja Turtles - The Hyperstone Heist (USA)|1992|até 2 jogadores juntos|As Tartarugas Ninja contra o Destruidor, que roubou a Pedra Hiper: pancadaria pelas ruas, esgotos e na Dimensão X.
+Super Mario All-Stars + Super Mario World (USA)|1994|até 2 jogadores, revezando|Cinco aventuras do Mario num cartucho: Super Mario Bros. 1, 2, 3, The Lost Levels e Super Mario World, todos com visual de Super Nintendo.
+Disney's Atlantis - The Lost Empire (USA)|2001|1 jogador|Aventura do filme Atlantis: o Império Perdido. Explore cidades submersas com Milo e sua equipe em busca do continente perdido.
+Disney's Lilo & Stitch (USA)|2002|1 jogador|Jogo do filme Lilo & Stitch: o Stitch salta, atira e escala para salvar a Lilo das garras do vilão.
+Disney's The Lion King - Simba's Mighty Adventure (USA)|2000|1 jogador|O Rei Leão: viva a história do Simba de filhote a rei, correndo, pulando e enfrentando hienas pelas Terras do Reino.
+Thrasher - Skate and Destroy (USA)|1999|até 2 jogadores, revezando|Skate de rua realista: faça manobras pelas ruas de várias cidades, junte pontos e fuja dos seguranças.
+Final Fight 2 (USA) (BR)|1993|até 2 jogadores juntos|Haggar, Maki e Carlos viajam o mundo para resgatar os reféns da gangue Mad Gear. Briga de rua das boas!
+Top Gear 3000 (USA) (BR)|1995|até 2 jogadores juntos|Corrida no futuro, de planeta em planeta. Ganhe dinheiro, melhore o carro e use armas e turbo.
+Goof Troop (USA) (BR)|1993|até 2 jogadores juntos|Pateta e Max numa ilha de piratas: resolvam os enigmas e salvem os amigos Bafo e BJ.
+Mask, The (USA) (BR)|1995|1 jogador|Stanley Ipkiss coloca a máscara e vira o Máskara: marreta, tornado e muita bagunça pela cidade.

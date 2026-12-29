@@ -1,0 +1,537 @@
+package com.retrotv.app
+
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.animateColorAsState
+import android.Manifest
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.content.pm.PackageManager
+import android.hardware.input.InputManager
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.os.Environment
+import android.provider.Settings
+import android.view.KeyEvent
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.grid.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.lifecycleScope
+import coil3.compose.AsyncImage
+import coil3.request.ImageRequest
+import coil3.request.crossfade
+import coil3.size.Size
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+private val TEXTO_LEGAL = listOf(
+    "" to "O Retro TV é um aplicativo independente, gratuito e desenvolvido para proporcionar uma experiência de entretenimento com jogos clássicos em dispositivos compatíveis.",
+    "" to "O aplicativo não acompanha, fornece, hospeda, comercializa ou distribui arquivos de jogos (ROMs), imagens de discos ou arquivos BIOS protegidos por direitos autorais. O funcionamento do aplicativo depende de arquivos adicionados pelo próprio usuário.",
+    "Propriedade intelectual" to "O Retro TV não reivindica propriedade sobre jogos, personagens, marcas, logotipos, consoles ou demais conteúdos pertencentes a terceiros. Todas as marcas e propriedades intelectuais mencionadas ou eventualmente exibidas pertencem aos seus respectivos proprietários.",
+    "Software de terceiros" to "O Retro TV utiliza núcleos de emulação de código aberto da comunidade Libretro (Snes9x, Genesis Plus GX, PCSX-ReARMed, FinalBurn Neo, FCEUmm e gpSP) por meio da biblioteca LibretroDroid, cada um distribuído sob os termos de sua respectiva licença. O Retro TV não é um produto oficial da Libretro nem possui associação comercial ou institucional com seus desenvolvedores.",
+    "Responsabilidade do usuário" to "O usuário é responsável pelos arquivos que adiciona, importa, executa ou utiliza por meio do aplicativo, devendo respeitar a legislação aplicável e os direitos de propriedade intelectual de terceiros.",
+    "Natureza do aplicativo" to "O Retro TV é disponibilizado gratuitamente, sem comercialização de jogos ou conteúdos protegidos por direitos autorais.",
+    "Direitos sobre o projeto" to "A identidade visual, interface, elementos gráficos e funcionalidades originais desenvolvidas especificamente para o Retro TV são de autoria de Thiago Cesar, respeitadas as licenças e os direitos de terceiros.",
+    "" to "© 2026 Retro TV — Desenvolvido por Thiago Cesar.",
+)
+
+enum class Situacao { PROCURANDO, SEM_PERMISSAO, SEM_PENDRIVE, PRONTO }
+
+class MainActivity : ComponentActivity() {
+    private var situacao by mutableStateOf(Situacao.PROCURANDO)
+    private var biblioteca by mutableStateOf<Biblioteca?>(null)
+    private var jogos by mutableStateOf(emptyList<Jogo>())
+    private var emFoco by mutableStateOf<Jogo?>(null)
+    private var perguntar by mutableStateOf<Jogo?>(null)
+    private var avisoLegal by mutableStateOf(false)
+    /** Jogos da última fileira: a seta para baixo neles vai para o "Aviso legal". */
+    private var ultimaFila = emptySet<String>()
+    private var focoNaGrade = false
+    private val legal = FocusRequester()
+    private var versao by mutableIntStateOf(0) // muda quando favoritos/tempo mudam
+    private var controles by mutableStateOf(emptyList<String>())
+    private var tarefa: Job? = null
+    /** Atalho de teste: --es jogo "ps1/Crash Bandicoot (USA).chd" abre direto (só jogos que já estão na lista). */
+    private var direto: String? = null
+    private lateinit var historico: Historico
+
+    private val permissao = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { r ->
+        if (r.values.all { it }) procurar() else situacao = Situacao.SEM_PERMISSAO
+    }
+    private val jogar = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
+        val id = r.data?.getStringExtra("id") ?: return@registerForActivityResult
+        historico.somar(id, r.data!!.getLongExtra("segundos", 0)); versao++
+    }
+    private val volumes = object : BroadcastReceiver() {
+        override fun onReceive(c: Context, i: Intent) = procurar()
+    }
+
+    private val aparelhos = object : InputManager.InputDeviceListener {
+        override fun onInputDeviceAdded(id: Int) = contar()
+        override fun onInputDeviceRemoved(id: Int) = contar()
+        override fun onInputDeviceChanged(id: Int) = contar()
+    }
+    private fun contar() { controles = Controle.conectados().map { Controle.apelido(it.name) } }
+
+    /** Descanso de tela: liga depois de alguns minutos sem ninguém mexer na lista de jogos. */
+    private var descanso by mutableStateOf(false)
+    /** MB livres no pendrive; abaixo de 300 aparece um aviso na lista. */
+    private var livreMb by mutableStateOf(Long.MAX_VALUE)
+    private val livreTeste get() = intent.getLongExtra("teste_livre_mb", -1L)
+    private var ultimoToque = android.os.SystemClock.uptimeMillis()
+    private var esperaDescanso = 60_000L
+    /** Animação da TV ligando: só quando o app abre, nunca na volta de um jogo. */
+    private var abertura by mutableStateOf(false)
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        // versão nova? procura uma vez, sem atrasar a abertura
+        lifecycleScope.launch {
+            delay(4_000)
+            nova = withContext(Dispatchers.IO) { Atualizacao.procurar(Atualizacao.endereco(intent.getStringExtra("atualizacao_url"))) }
+        }
+        if (intent.getBooleanExtra("descanso", false)) esperaDescanso = 3_000L
+        lifecycleScope.launch {
+            while (true) {
+                delay(2_000)
+                if (!descanso && lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)
+                    && android.os.SystemClock.uptimeMillis() - ultimoToque > esperaDescanso) descanso = true
+            }
+        }
+        direto = intent.getStringExtra("jogo")
+        abertura = savedInstanceState == null && direto == null && !intent.getBooleanExtra("descanso", false)
+        getSystemService(InputManager::class.java).registerInputDeviceListener(aparelhos, null)
+        historico = Historico(this)
+        registerReceiver(volumes, IntentFilter().apply {
+            addAction(Intent.ACTION_MEDIA_MOUNTED); addAction(Intent.ACTION_MEDIA_EJECT); addAction(Intent.ACTION_MEDIA_UNMOUNTED)
+            addDataScheme("file")
+        })
+        setContent { Box(Modifier.fillMaxSize()) { Tela(); 
+            if (descanso) DescansoTela(intent.getIntExtra("hora_teste", -1)) { Festa.hoje(intent.getStringExtra("data_teste")) }
+            if (abertura) Abertura { abertura = false } } }
+    }
+
+    private fun temPermissao() = if (Build.VERSION.SDK_INT >= 30) Environment.isExternalStorageManager()
+        else checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED
+
+    private fun pedirPermissao() {
+        if (Build.VERSION.SDK_INT < 30) return permissao.launch(arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE, Manifest.permission.WRITE_EXTERNAL_STORAGE))
+        val telas = listOf(
+            Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:$packageName")),
+            Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION),
+            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")),
+        )
+        telas.any { runCatching { startActivity(it) }.isSuccess }
+    }
+
+    override fun onNewIntent(i: Intent) { super.onNewIntent(i); direto = i.getStringExtra("jogo") }
+    override fun onResume() { super.onResume(); ultimoToque = android.os.SystemClock.uptimeMillis(); descanso = false; contar(); procurar() }
+    override fun onDestroy() { getSystemService(InputManager::class.java).unregisterInputDeviceListener(aparelhos); unregisterReceiver(volumes); super.onDestroy() }
+
+    private var novos = emptyList<String>()
+
+    private fun procurar() {
+        if (!temPermissao()) { situacao = Situacao.SEM_PERMISSAO; return }
+        tarefa?.cancel()
+        tarefa = lifecycleScope.launch {
+            val (b, l) = withContext(Dispatchers.IO) {
+                Nomes.carregar(this@MainActivity); val b = Biblioteca.achar(this@MainActivity)
+                // jogo solto no pendrive ou baixado na TV entra sozinho na pasta certa
+                novos = b?.let { Organizador.organizar(it, it.removiveis) }.orEmpty()
+                b to (b?.listar() ?: emptyList())
+            }
+            if (novos.isNotEmpty()) android.widget.Toast.makeText(this@MainActivity,
+                if (novos.size == 1) "Jogo novo na lista: ${novos[0]}" else "${novos.size} jogos novos na lista", android.widget.Toast.LENGTH_LONG).show()
+            mostrar(b, l)
+            if (b == null) return@launch
+            direto?.let { id -> direto = null; l.firstOrNull { it.id == id }?.let { abrir(it, intent.getBooleanExtra("continuar", false)) } }
+            // capas que faltam entram aos poucos, sem segurar a tela
+            for (j in l) if (j.capa == null && withContext(Dispatchers.IO) { Capas.baixar(this@MainActivity, b, j) })
+                mostrar(b, withContext(Dispatchers.IO) { b.listar() })
+        }
+    }
+
+    private fun mostrar(b: Biblioteca?, l: List<Jogo>) {
+        biblioteca = b; jogos = l
+        livreMb = b?.let { livreTeste.takeIf { it >= 0 } ?: (it.raiz.usableSpace / 1_048_576L) } ?: Long.MAX_VALUE
+        situacao = if (b == null) Situacao.SEM_PENDRIVE else Situacao.PRONTO
+        emFoco = l.firstOrNull { it.id == emFoco?.id }
+    }
+
+    private fun escolher(j: Jogo) {
+        val b = biblioteca ?: return
+        if (b.estado(j.base, j.plataforma, "auto").exists()) perguntar = j else abrir(j, false)
+    }
+
+    private fun abrir(j: Jogo, continuar: Boolean) {
+        perguntar = null
+        historico.abriu(j); versao++
+        jogar.launch(Intent(this, JogoActivity::class.java)
+            .putExtra("raiz", biblioteca!!.raiz.path).putExtra("arquivo", j.arquivo.path)
+            .putExtra("plataforma", j.plataforma.pasta).putExtra("titulo", j.titulo).putExtra("continuar", continuar)
+            .apply { if (livreTeste >= 0) putExtra("teste_livre_mb", livreTeste); intent.getStringExtra("opcoes")?.let { putExtra("opcoes", it) } })
+    }
+
+    override fun dispatchGenericMotionEvent(e: android.view.MotionEvent): Boolean {
+        ultimoToque = android.os.SystemClock.uptimeMillis()
+        if (descanso) return true
+        return super.dispatchGenericMotionEvent(e)
+    }
+
+    override fun dispatchKeyEvent(e: KeyEvent): Boolean {
+        ultimoToque = android.os.SystemClock.uptimeMillis()
+        // qualquer botão pula a abertura
+        if (abertura) { if (e.action == KeyEvent.ACTION_UP) abertura = false; return true }
+        // qualquer botão só fecha o descanso (não abre jogo sem querer)
+        if (descanso) { if (e.action == KeyEvent.ACTION_UP) descanso = false; return true }
+        if (e.keyCode in intArrayOf(KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_ESCAPE)) return super.dispatchKeyEvent(e)
+        if (e.keyCode == KeyEvent.KEYCODE_DPAD_DOWN && perguntar == null && !avisoLegal && focoNaGrade && emFoco?.id in ultimaFila) {
+            if (e.action == KeyEvent.ACTION_DOWN) runCatching { legal.requestFocus() }.onFailure { x -> android.util.Log.e("RetroTV", "legal", x) }
+            return true
+        }
+        when (Controle.menu(e)) {
+            Controle.Menu.OK -> return super.dispatchKeyEvent(KeyEvent(e.downTime, e.eventTime, e.action, KeyEvent.KEYCODE_DPAD_CENTER, e.repeatCount))
+            Controle.Menu.VOLTAR -> { if (e.action == KeyEvent.ACTION_UP) onBackPressedDispatcher.onBackPressed(); return true }
+            Controle.Menu.FAVORITO -> {
+                if (e.action == KeyEvent.ACTION_UP && perguntar == null) emFoco?.let(::favoritar)
+                return true
+            }
+            null -> return super.dispatchKeyEvent(e)
+        }
+    }
+
+    private fun favoritar(j: Jogo) { historico.favoritar(j); versao++ }
+
+    private var nova by mutableStateOf<Atualizacao.Nova?>(null)
+    private var baixando by mutableStateOf(-1)
+    private var erroAtualizacao by mutableStateOf<String?>(null)
+    private var apkBaixado: java.io.File? = null
+
+    private fun atualizar(n: Atualizacao.Nova) {
+        if (baixando >= 0) return
+        apkBaixado?.let { if (Atualizacao.podeInstalar(this)) Atualizacao.instalar(this, it) else Atualizacao.pedirLiberacao(this); return }
+        erroAtualizacao = null; baixando = 0
+        lifecycleScope.launch {
+            val r = withContext(Dispatchers.IO) { runCatching { Atualizacao.baixar(this@MainActivity, n) { p -> baixando = p } } }
+            baixando = -1
+            r.onSuccess { apkBaixado = it; if (Atualizacao.podeInstalar(this@MainActivity)) Atualizacao.instalar(this@MainActivity, it) else Atualizacao.pedirLiberacao(this@MainActivity) }
+                .onFailure { erroAtualizacao = "Não deu para baixar agora. Confira a internet e tente de novo." }
+        }
+    }
+
+    @Composable
+    private fun NovaVersao(n: Atualizacao.Nova) {
+        val f = remember { FocusRequester() }
+        val fechar = { if (baixando < 0) nova = null }
+        androidx.compose.ui.window.Dialog(fechar, androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
+            LaunchedEffect(n) { delay(60); runCatching { f.requestFocus() } }
+            Column(Modifier.widthIn(max = 620.dp).clip(RoundedCornerShape(18.dp)).background(Color(0xFF1A1724)).padding(30.dp).teclasDeMenu { fechar() }) {
+                Text("Versão nova do Retro TV", color = Amarelo, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(6.dp))
+                Text("Versão ${n.nome}", color = Claro, fontSize = 28.sp, fontWeight = FontWeight.Black)
+                if (n.novidades.isNotBlank()) { Spacer(Modifier.height(10.dp)); Text(n.novidades, color = Claro.copy(alpha = .8f), fontSize = 15.sp) }
+                Spacer(Modifier.height(8.dp))
+                Text("Você está na versão ${BuildConfig.VERSION_NAME}. Seus jogos e progressos continuam onde estão.", color = Apagado, fontSize = 13.sp)
+                erroAtualizacao?.let { Spacer(Modifier.height(10.dp)); Text(it, color = Color(0xFFFF8A80), fontSize = 14.sp) }
+                Spacer(Modifier.height(20.dp))
+                Row {
+                    Botao(when { baixando >= 0 -> "Baixando… $baixando%"; apkBaixado != null -> "Instalar agora"; else -> "Atualizar agora" },
+                        Modifier.focusRequester(f)) { atualizar(n) }
+                    Spacer(Modifier.width(12.dp))
+                    Botao("Depois", ligado = baixando < 0) { fechar() }
+                }
+            }
+        }
+    }
+
+    @Composable
+    private fun Tela() = Box(Modifier.fillMaxSize().background(Fundo)) {
+        when (situacao) {
+            Situacao.PROCURANDO -> Unit
+            Situacao.SEM_PERMISSAO -> Aviso("O Retro TV precisa ler o pendrive", "Permita o acesso aos arquivos para mostrar seus jogos.", "Permitir") { pedirPermissao() }
+            Situacao.SEM_PENDRIVE -> Aviso("Nenhum jogo encontrado", "Conecte um pendrive com jogos ou baixe um jogo na TV (pelo Downloader, por exemplo). O Retro TV reconhece e organiza sozinho.", "Procurar de novo") { procurar() }
+            Situacao.PRONTO -> if (jogos.isEmpty())
+                Aviso("Nenhum jogo ainda", "Coloque os jogos no pendrive (pode ser solto ou na pasta RetroTV) ou baixe na TV pelo Downloader. Eles aparecem aqui sozinhos.", "Procurar de novo") { procurar() }
+            else Lista()
+        }
+        if (situacao == Situacao.PRONTO && livreMb < 300) Row(
+            Modifier.align(Alignment.BottomStart).padding(start = 40.dp, bottom = 12.dp)
+                .background(Fundo.copy(alpha = .92f), RoundedCornerShape(14.dp))
+                .background((if (livreMb < 20) Color(0xFFE0453A) else Amarelo).copy(alpha = .18f), RoundedCornerShape(14.dp))
+                .padding(horizontal = 12.dp, vertical = 7.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            val cor = if (livreMb < 20) Color(0xFFFF8A80) else Amarelo
+            IconePendrive(cor)
+            Spacer(Modifier.width(10.dp))
+            Column {
+                Text(if (livreMb < 20) "Pendrive cheio" else "Pendrive quase cheio", color = cor, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                Text(if (livreMb < 20) "Só $livreMb MB livres: os jogos não vão conseguir salvar" else "Só $livreMb MB livres. Libere espaço no PC.",
+                    color = Claro.copy(alpha = .75f), fontSize = 11.sp)
+            }
+        }
+        perguntar?.let { Pergunta(it) }
+        if (nova != null && !descanso && !abertura) NovaVersao(nova!!)
+        if (avisoLegal) AvisoLegal()
+    }
+
+    @Composable
+    private fun AvisoLegal() {
+        val f = remember { FocusRequester() }
+        androidx.compose.ui.window.Dialog({ avisoLegal = false }, androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
+            LaunchedEffect(Unit) { delay(60); runCatching { f.requestFocus() } }
+            Column(Modifier.widthIn(max = 820.dp).clip(RoundedCornerShape(18.dp)).background(Color(0xFF1A1724)).padding(horizontal = 34.dp, vertical = 26.dp)
+                .teclasDeMenu { avisoLegal = false }) {
+                Text("Aviso legal — Retro TV", color = Claro, fontSize = 22.sp, fontWeight = FontWeight.Black)
+                Spacer(Modifier.height(14.dp))
+                Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
+                    TEXTO_LEGAL.forEach { (titulo, texto) ->
+                        Text(androidx.compose.ui.text.buildAnnotatedString {
+                            if (titulo.isNotEmpty()) { pushStyle(androidx.compose.ui.text.SpanStyle(color = Claro, fontWeight = FontWeight.Bold)); append("$titulo: "); pop() }
+                            append(texto)
+                        }, color = Claro.copy(alpha = .78f), fontSize = 13.sp, lineHeight = 18.sp)
+                        Spacer(Modifier.height(9.dp))
+                    }
+                }
+                Spacer(Modifier.height(10.dp))
+                Botao("Fechar", Modifier.focusRequester(f)) { avisoLegal = false }
+            }
+        }
+    }
+
+    @Composable
+    private fun Aviso(titulo: String, texto: String, botao: String, acao: () -> Unit) {
+        val f = remember { FocusRequester() }
+        LaunchedEffect(titulo) { runCatching { f.requestFocus() } }
+        Column(Modifier.fillMaxSize().padding(48.dp)) {
+            Marca()
+            Spacer(Modifier.weight(1f))
+            Text(titulo, color = Claro, fontSize = 32.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(8.dp))
+            Text(texto, color = Apagado, fontSize = 17.sp, modifier = Modifier.widthIn(max = 560.dp))
+            Spacer(Modifier.height(22.dp))
+            Botao(botao, Modifier.focusRequester(f), aoClicar = acao)
+            Spacer(Modifier.weight(1.4f))
+        }
+    }
+
+    private enum class Filtro { TODOS, FAVORITOS }
+
+    @Composable
+    private fun Lista() {
+        var filtro by remember { mutableStateOf<Any>(Filtro.TODOS) }
+        val visiveis = remember(jogos, filtro, versao) {
+            val l = when (val f = filtro) {
+                Filtro.FAVORITOS -> jogos.filter(historico::favorito)
+                is Plataforma -> jogos.filter { it.plataforma == f }
+                else -> jogos
+            }
+            // jogados por último na frente; o resto em ordem alfabética
+            l.sortedByDescending(historico::ultimo)
+        }
+        val primeiro = remember { FocusRequester() }
+        SideEffect { ultimaFila = visiveis.takeLast((visiveis.size - 1) % 4 + 1).map { it.id }.toSet() }
+        val grade = rememberLazyGridState()
+        LaunchedEffect(Unit) { delay(80); runCatching { primeiro.requestFocus() } }
+        val atual = emFoco ?: visiveis.firstOrNull() ?: jogos.first()
+
+        Cenario(atual)
+        // cada videogame pinta a sua aba: um brilho suave da cor dele no alto da tela (não pesa: é só um degradê)
+        val corAba = (filtro as? Plataforma)?.let { Color(it.cor) }
+        val brilho by animateColorAsState(corAba ?: Color.Transparent, tween(450), label = "brilho")
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to brilho.copy(alpha = brilho.alpha * .42f), .45f to brilho.copy(alpha = brilho.alpha * .12f), 1f to Color.Transparent)))
+        Column(Modifier.fillMaxSize().padding(top = 26.dp)) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+                Marca()
+                Spacer(Modifier.width(10.dp))
+                // as abas cedem espaço (e rolam se preciso); o aviso do controle nunca fica cortado
+                Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
+                    Aba("Todos", filtro == Filtro.TODOS) { filtro = Filtro.TODOS }
+                    Plataforma.entries.filter { p -> jogos.any { it.plataforma == p } }.forEach { p -> Aba(p.nome, filtro == p, cor = Color(p.cor)) { filtro = p } }
+                    Aba("Favoritos", filtro == Filtro.FAVORITOS) { filtro = Filtro.FAVORITOS }
+                }
+                Spacer(Modifier.width(12.dp))
+                AvisoControle(controles)
+            }
+            Destaque(atual)
+            Legenda(visiveis.size, filtro)
+            if (visiveis.isEmpty()) Text("Nenhum favorito ainda. Com um jogo selecionado, aperte X no controle Nintendo (Y nos outros) ou segure OK.",
+                color = Apagado, fontSize = 16.sp, modifier = Modifier.padding(horizontal = 48.dp, vertical = 30.dp))
+            LazyVerticalGrid(
+                GridCells.Fixed(4), Modifier.fillMaxWidth().weight(1f), grade,
+                contentPadding = PaddingValues(start = 48.dp, end = 48.dp, top = 12.dp, bottom = 40.dp),
+                horizontalArrangement = Arrangement.spacedBy(18.dp), verticalArrangement = Arrangement.spacedBy(18.dp),
+            ) {
+                itemsIndexed(visiveis, key = { _, j -> j.id }) { i, j ->
+                    Cartao(j, (if (i == 0) Modifier.focusRequester(primeiro) else Modifier)
+                        )
+                }
+            }
+            Box(Modifier.fillMaxWidth().padding(start = 48.dp, end = 40.dp, top = 4.dp, bottom = 8.dp)) {
+                Text("© 2026 Retro TV ${BuildConfig.VERSION_NAME} — Desenvolvido por Thiago Cesar. Todos os direitos reservados.", color = Apagado, fontSize = 12.sp, maxLines = 1,
+                    textAlign = TextAlign.Center, modifier = Modifier.align(Alignment.Center))
+                Aba("Aviso legal", false, Modifier.align(Alignment.CenterEnd).focusRequester(legal).onFocusChanged { if (it.isFocused) focoNaGrade = false }, tamanho = 12) { avisoLegal = true }
+            }
+        }
+    }
+
+    @Composable
+    private fun Cenario(j: Jogo) {
+        // a capa em 24 px esticada já sai desfocada, sem custo para a TV
+        val c = LocalContext.current
+        AsyncImage(ImageRequest.Builder(c).data(j.capa).size(Size(24, 17)).crossfade(350).build(), null,
+            Modifier.fillMaxSize().graphicsLayer { alpha = .55f }, contentScale = ContentScale.Crop)
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Fundo.copy(alpha = .55f), Fundo.copy(alpha = .75f), Fundo))))
+    }
+
+    @Composable
+    private fun Destaque(j: Jogo) {
+        val ficha = remember(j) { Nomes.ficha(j) }
+        val dados = remember(j, versao) { listOfNotNull(
+            ficha?.ano,
+            ficha?.jogadores,
+            if (j.emPortugues) "Em português" else null,
+            historico.ultimo(j).takeIf { it > 0 }?.let { "Jogado ${ha(it)}" } ?: "Ainda não jogado",
+            historico.segundos(j).takeIf { it >= 60 }?.let { "${duracao(it)} no total" },
+            if (historico.favorito(j)) "★ Favorito" else null,
+        ).joinToString("   ·   ") }
+        Column(Modifier.fillMaxWidth().height(122.dp).padding(horizontal = 48.dp), verticalArrangement = Arrangement.Center) {
+            Text(j.titulo, color = Claro, fontSize = 34.sp, fontWeight = FontWeight.Black, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Spacer(Modifier.height(6.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Selo(j.plataforma, grande = true)
+                Spacer(Modifier.width(14.dp))
+                Text(dados, color = Claro.copy(alpha = .82f), fontSize = 15.sp, maxLines = 1)
+            }
+            ficha?.let {
+                Spacer(Modifier.height(8.dp))
+                Text(it.resumo, color = Claro.copy(alpha = .68f), fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.fillMaxWidth(.78f))
+            }
+        }
+    }
+
+    /** Quantos jogos há no pendrive e qual botão abre o jogo, pela letra do controle ligado. */
+    @Composable
+    private fun Legenda(quantos: Int, filtro: Any) = Row(Modifier.fillMaxWidth().padding(horizontal = 48.dp).height(26.dp), verticalAlignment = Alignment.CenterVertically) {
+        val n = if (quantos == 1) "1 jogo" else "$quantos jogos"
+        Text(when (filtro) {
+            is Plataforma -> "$n de ${filtro.nome}"
+            Filtro.FAVORITOS -> if (quantos == 1) "1 jogo favorito" else "$quantos jogos favoritos"
+            else -> if (quantos == 1) "1 jogo instalado" else "$quantos jogos instalados"
+        }, color = if (filtro is Plataforma) lerp(Color(filtro.cor), Color.White, .45f) else Amarelo, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+        Spacer(Modifier.weight(1f))
+        val nintendo = remember(controles) { Controle.conectados().any { Controle.nintendo(it) } }
+        Tecla(if (controles.isEmpty()) "OK" else "A", "Abrir o jogo", Verde)
+        Spacer(Modifier.width(18.dp))
+        if (controles.isEmpty()) Tecla("Segure OK", "Favorito", Apagado) else Tecla(if (nintendo) "X" else "Y", "Favorito", Apagado)
+    }
+
+    @Composable
+    private fun Tecla(botao: String, faz: String, cor: Color) {
+        Text(botao, color = Fundo, fontSize = 13.sp, fontWeight = FontWeight.Black, maxLines = 1, modifier = Modifier.background(cor, RoundedCornerShape(12.dp)).padding(horizontal = 9.dp, vertical = 2.dp))
+        Spacer(Modifier.width(7.dp))
+        Text(faz, color = Claro, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+    }
+
+    @Composable
+    private fun Aba(texto: String, ativa: Boolean, modifier: Modifier = Modifier, tamanho: Int = 14, cor: Color? = null, aoClicar: () -> Unit) {
+        var foco by remember { mutableStateOf(false) }
+        val toque = remember { MutableInteractionSource() }
+        Text(texto, color = if (foco) Fundo else if (ativa) (if (cor != null) Color.White else Claro) else Apagado, fontSize = tamanho.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
+            modifier = modifier.padding(end = 2.dp).clip(RoundedCornerShape(20.dp))
+                .background(if (foco) Claro else if (ativa) cor ?: Claro.copy(alpha = .16f) else Color.Transparent)
+                .onFocusChanged { foco = it.isFocused; if (it.isFocused) focoNaGrade = false }
+                .combinedClickable(toque, null, onClick = aoClicar).padding(horizontal = 7.dp, vertical = 7.dp))
+    }
+
+    @OptIn(ExperimentalFoundationApi::class)
+    @Composable
+    private fun Cartao(j: Jogo, modifier: Modifier) {
+        var foco by remember { mutableStateOf(false) }
+        val toque = remember { MutableInteractionSource() }
+        val escala by animateFloatAsState(if (foco) 1.05f else 1f, label = "cartao")
+        Column(modifier.graphicsLayer { scaleX = escala; scaleY = escala }
+            .onFocusChanged { foco = it.isFocused; if (it.isFocused) { emFoco = j; focoNaGrade = true } }
+            .combinedClickable(toque, null, onLongClick = { favoritar(j) }, onClick = { escolher(j) })) {
+            Box(Modifier.fillMaxWidth().aspectRatio(512f / 357f).contorno(foco).padding(4.dp).clip(RoundedCornerShape(8.dp)).background(Painel)) {
+                if (j.capa == null) Column(Modifier.fillMaxSize().padding(14.dp), Arrangement.Center, Alignment.CenterHorizontally) {
+                    Text(j.titulo, color = Claro, fontSize = 17.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, maxLines = 3)
+                } else AsyncImage(j.capa, j.titulo, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            }
+            Column(Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 6.dp)) {
+                Text(j.titulo, color = if (foco) Claro else Apagado, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Spacer(Modifier.height(4.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Selo(j.plataforma)
+                    if (j.emPortugues) Text("Em português", color = Verde, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, modifier = Modifier.padding(start = 8.dp))
+                }
+            }
+        }
+    }
+
+    @Composable
+    private fun Pergunta(j: Jogo) {
+        val f = remember { FocusRequester() }
+        BackHandler { perguntar = null }
+        LaunchedEffect(j) { runCatching { f.requestFocus() } }
+        androidx.compose.ui.window.Dialog({ perguntar = null }, androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
+            // o diálogo tem janela própria: os botões do controle chegam por aqui
+            LaunchedEffect(j) { delay(60); runCatching { f.requestFocus() } }
+            Row(Modifier.clip(RoundedCornerShape(18.dp)).background(Color(0xFF1A1724)).padding(26.dp).teclasDeMenu { perguntar = null }, verticalAlignment = Alignment.CenterVertically) {
+                AsyncImage(j.capa, null, Modifier.width(230.dp).aspectRatio(512f / 357f).clip(RoundedCornerShape(8.dp)), contentScale = ContentScale.Crop)
+                Spacer(Modifier.width(26.dp))
+                Column(Modifier.width(290.dp)) {
+                    Text(j.titulo, color = Claro, fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 2)
+                    Spacer(Modifier.height(16.dp))
+                    Botao("Continuar de onde parei", Modifier.fillMaxWidth().focusRequester(f)) { abrir(j, true) }
+                    Spacer(Modifier.height(10.dp))
+                    Botao("Abrir pela tela inicial", Modifier.fillMaxWidth()) { abrir(j, false) }
+                }
+            }
+        }
+    }
+
+    private fun duracao(s: Long) = if (s < 3600) "${s / 60} min" else "${s / 3600} h ${s % 3600 / 60} min"
+    private fun ha(t: Long): String {
+        val m = (System.currentTimeMillis() - t) / 60000
+        return when { m < 2 -> "agora há pouco"; m < 60 -> "há $m min"; m < 1440 -> "há ${m / 60} h"; m < 2880 -> "ontem"; else -> "há ${m / 1440} dias" }
+    }
+}

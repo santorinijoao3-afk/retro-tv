@@ -1,0 +1,22 @@
+# nunca subir: jogos, BIOS, capas, compilados e arquivos deste PC
+.tmp/
+build/
+app/build/
+.gradle/
+local.properties
+capas/
+originais-em-ingles/
+*.keystore
+*.jks
+*.sfc
+*.smc
+app/src/main/jniLibs/
+*.chd
+*.cue
+*.bin
+*.iso
+*.zip
+*.gba
+*.nes
+*.apk
+.kotlin/
