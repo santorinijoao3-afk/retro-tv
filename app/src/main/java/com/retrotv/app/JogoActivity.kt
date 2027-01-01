@@ -118,6 +118,7 @@ class JogoActivity : ComponentActivity() {
     private var desde = 0L
 
     private val portas = LinkedHashMap<String, Int>()
+    private var vistos = Controle.jogadores().map { it.second.descriptor }.toSet()
     private val apertados = HashSet<Pair<Int, Int>>()
     private val direcao = HashMap<Int, Pair<Int, Int>>()
     private val ajustes by lazy { getSharedPreferences("jogo", MODE_PRIVATE) }
@@ -361,7 +362,12 @@ class JogoActivity : ComponentActivity() {
 
     /** Controle caiu (bateria, Bluetooth): pausa e salva na hora. Voltou: avisa para continuar. */
     private fun conferirControles() {
-        val agora = Controle.conectados().size
+        portas.clear()
+        val lista = Controle.jogadores()
+        val agora = lista.size
+        if (agora > totalControles && semControle != true && pronto)
+            lista.lastOrNull { (_, d) -> d.descriptor !in vistos }?.let { (n, d) -> avisar("${Controle.apelido(d.name)} conectado: Jogador ${n + 1}") }
+        vistos = lista.map { it.second.descriptor }.toSet()
         if (agora < totalControles && pronto && erro == null) {
             semControle = true
             pausar()
@@ -442,18 +448,19 @@ class JogoActivity : ComponentActivity() {
         getSystemService(android.hardware.input.InputManager::class.java).unregisterInputDeviceListener(aparelhos)
         if (tela != null) motor.ciclo.currentState = Lifecycle.State.DESTROYED
         super.onDestroy()
+        // saiu do jogo de verdade: o processo do jogo fecha e devolve a memória (Fire TV Stick tem pouca).
+        // Fica para depois do que falta gravar; com Home ou troca de velocidade não fecha.
+        if (isFinishing && !isChangingConfigurations) gravador.execute {
+            android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ android.os.Process.killProcess(android.os.Process.myPid()) }, 500)
+        }
     }
 
     // ---------- controle ----------
 
     private fun porta(d: InputDevice?): Int {
         if (!Controle.ehControle(d)) return 0
-        return portas.getOrPut(d!!.descriptor) {
-            // quem reconecta volta para a vaga livre
-            val ligados = Controle.conectados().map { it.descriptor }
-            portas.keys.retainAll(ligados.toSet())
-            (0..3).firstOrNull { it !in portas.values } ?: 3
-        }
+        // mesmo número que aparece na tela de jogos (Jogador 1 a 4)
+        return portas.getOrPut(d!!.descriptor) { Controle.vaga(d) }
     }
 
     private fun soltarTudo() {

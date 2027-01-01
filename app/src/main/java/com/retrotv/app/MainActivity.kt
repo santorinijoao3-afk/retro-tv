@@ -43,6 +43,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -51,6 +52,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.lifecycleScope
+import androidx.compose.ui.zIndex
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import coil3.request.crossfade
@@ -86,7 +88,9 @@ class MainActivity : ComponentActivity() {
     private var focoNaGrade = false
     private val legal = FocusRequester()
     private var versao by mutableIntStateOf(0) // muda quando favoritos/tempo mudam
-    private var controles by mutableStateOf(emptyList<String>())
+    private var controles by mutableStateOf(emptyList<Jogador>())
+    /** Controle que acabou de conectar: aparece um aviso por alguns segundos. */
+    private var chegou by mutableStateOf<Jogador?>(null)
     private var tarefa: Job? = null
     /** Atalho de teste: --es jogo "ps1/Crash Bandicoot (USA).chd" abre direto (só jogos que já estão na lista). */
     private var direto: String? = null
@@ -108,7 +112,15 @@ class MainActivity : ComponentActivity() {
         override fun onInputDeviceRemoved(id: Int) = contar()
         override fun onInputDeviceChanged(id: Int) = contar()
     }
-    private fun contar() { controles = Controle.conectados().map { Controle.apelido(it.name) } }
+    private fun contar() {
+        val antes = controles
+        controles = Controle.jogadores().map { (n, d) -> Jogador(n + 1, Controle.apelido(d.name), d.descriptor) }
+        val novo = controles.lastOrNull { c -> antes.none { it.chave == c.chave } }
+        if (novo != null && antes.size < controles.size && ::historico.isInitialized) {
+            chegou = novo
+            lifecycleScope.launch { delay(4500); if (chegou == novo) chegou = null }
+        }
+    }
 
     /** Descanso de tela: liga depois de alguns minutos sem ninguém mexer na lista de jogos. */
     private var descanso by mutableStateOf(false)
@@ -403,6 +415,76 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    /** Segurar OK num jogo: favoritar ou excluir. */
+    private var opcoes by mutableStateOf<Jogo?>(null)
+    private var excluindo by mutableStateOf(false)
+    /** Depois de excluir, a seleção vai para o jogo vizinho. */
+    private var focarEm by mutableStateOf<String?>(null)
+    private var naTela = emptyList<String>()
+
+    private fun excluir(j: Jogo, comProgresso: Boolean) {
+        val b = biblioteca ?: return
+        if (excluindo) return
+        excluindo = true
+        val i = naTela.indexOf(j.id)
+        lifecycleScope.launch {
+            val (ok, l) = withContext(Dispatchers.IO) { runCatching { b.excluir(j, comProgresso) }.getOrDefault(false) to b.listar() }
+            excluindo = false; opcoes = null
+            if (ok) { historico.excluiu(j, comProgresso); versao++; focarEm = naTela.getOrNull(i + 1) ?: naTela.getOrNull(i - 1) ?: "" }
+            mostrar(b, l)
+            android.widget.Toast.makeText(this@MainActivity, if (ok) "${j.titulo} foi excluído" else "Não consegui excluir. Confira se o pendrive está conectado.", android.widget.Toast.LENGTH_LONG).show()
+        }
+    }
+
+    @Composable
+    private fun Opcoes(j: Jogo) {
+        var confirmar by remember(j) { mutableStateOf(false) }
+        val f = remember { FocusRequester() }
+        val voltar = { if (!excluindo) { if (confirmar) confirmar = false else opcoes = null } }
+        // o OK que abriu esta janela ainda está apertado: só vale a partir do próximo aperto
+        var solto by remember(j) { mutableStateOf(false) }
+        androidx.compose.ui.window.Dialog(voltar, androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
+            LaunchedEffect(j, confirmar) { delay(60); runCatching { f.requestFocus() } }
+            Row(Modifier.clip(RoundedCornerShape(18.dp)).background(Color(0xFF1A1724)).padding(26.dp)
+                .onPreviewKeyEvent { k ->
+                    val e = k.nativeKeyEvent
+                    if (solto) false else if (e.action == KeyEvent.ACTION_DOWN && e.repeatCount == 0) { solto = true; false } else { if (e.action == KeyEvent.ACTION_UP) solto = true; true }
+                }.teclasDeMenu { voltar() }, verticalAlignment = Alignment.CenterVertically) {
+                AsyncImage(j.capa, null, Modifier.width(230.dp).aspectRatio(512f / 357f).clip(RoundedCornerShape(8.dp)).background(Painel), contentScale = ContentScale.Crop)
+                Spacer(Modifier.width(26.dp))
+                Column(Modifier.width(340.dp)) {
+                    if (!confirmar) {
+                        Text(j.titulo, color = Claro, fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        Spacer(Modifier.height(16.dp))
+                        Botao(if (historico.favorito(j)) "Tirar dos favoritos" else "Colocar nos favoritos", Modifier.fillMaxWidth().focusRequester(f)) { favoritar(j); opcoes = null }
+                        Spacer(Modifier.height(10.dp))
+                        Botao("Excluir este jogo", Modifier.fillMaxWidth()) { confirmar = true }
+                        Spacer(Modifier.height(10.dp))
+                        Botao("Voltar", Modifier.fillMaxWidth()) { voltar() }
+                    } else {
+                        val b = biblioteca
+                        val temProgresso = remember(j) { b?.temProgresso(j) == true }
+                        val mb = remember(j) { maxOf(1L, b?.arquivos(j).orEmpty().sumOf { it.length() } / 1_048_576L) }
+                        val onde = if (b?.removiveis.orEmpty().any { b!!.raiz.path.startsWith(it.path) }) "do pendrive" else "da memória da TV"
+                        Text("Tem certeza?", color = Amarelo, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                        Spacer(Modifier.height(4.dp))
+                        Text("Excluir ${j.titulo}?", color = Claro, fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                        Spacer(Modifier.height(8.dp))
+                        Text("O jogo e a capa serão apagados $onde ($mb MB). Não dá para desfazer.", color = Claro.copy(alpha = .8f), fontSize = 14.sp)
+                        Spacer(Modifier.height(16.dp))
+                        Botao("Não, manter o jogo", Modifier.fillMaxWidth().focusRequester(f), ligado = !excluindo) { opcoes = null }
+                        Spacer(Modifier.height(10.dp))
+                        if (temProgresso) {
+                            Botao("Excluir e guardar o progresso", Modifier.fillMaxWidth(), ligado = !excluindo) { excluir(j, false) }
+                            Spacer(Modifier.height(10.dp))
+                            Botao("Excluir o jogo e o progresso", Modifier.fillMaxWidth(), ligado = !excluindo) { excluir(j, true) }
+                        } else Botao("Sim, excluir", Modifier.fillMaxWidth(), ligado = !excluindo) { excluir(j, true) }
+                    }
+                }
+            }
+        }
+    }
+
     private fun favoritar(j: Jogo) { historico.favoritar(j); versao++ }
 
     private var nova by mutableStateOf<Atualizacao.Nova?>(null)
@@ -489,6 +571,7 @@ class MainActivity : ComponentActivity() {
         if (procurando) ProcurarJogos()
         if (escolhendo) EscolherArquivo()
         perguntar?.let { Pergunta(it) }
+        opcoes?.let { Opcoes(it) }
         if (nova != null && !descanso && !abertura) NovaVersao(nova!!)
         if (avisoLegal) AvisoLegal()
     }
@@ -551,6 +634,16 @@ class MainActivity : ComponentActivity() {
         SideEffect { ultimaFila = visiveis.takeLast((visiveis.size - 1) % 4 + 1).map { it.id }.toSet() }
         val grade = rememberLazyGridState()
         LaunchedEffect(Unit) { delay(80); runCatching { primeiro.requestFocus() } }
+        SideEffect { naTela = visiveis.map { it.id } }
+        // excluiu o último jogo de um videogame: a aba dele some, volta para Todos
+        LaunchedEffect(jogos) { (filtro as? Plataforma)?.let { p -> if (jogos.none { it.plataforma == p }) filtro = Filtro.TODOS } }
+        val vizinho = remember { FocusRequester() }
+        LaunchedEffect(focarEm, jogos) {
+            val id = focarEm ?: return@LaunchedEffect
+            delay(200)
+            if (runCatching { vizinho.requestFocus() }.getOrNull() != true) runCatching { grade.scrollToItem(0); delay(100); primeiro.requestFocus() }
+            focarEm = null
+        }
         val atual = emFoco ?: visiveis.firstOrNull() ?: jogos.first()
 
         Cenario(atual)
@@ -564,16 +657,19 @@ class MainActivity : ComponentActivity() {
                 Spacer(Modifier.width(10.dp))
                 // as abas cedem espaço (e rolam se preciso); o aviso do controle nunca fica cortado
                 Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
-                    Aba("Todos", filtro == Filtro.TODOS) { filtro = Filtro.TODOS }
-                    Plataforma.entries.filter { p -> jogos.any { it.plataforma == p } }.forEach { p -> Aba(p.nome, filtro == p, cor = Color(p.cor)) { filtro = p } }
-                    Aba("Favoritos", filtro == Filtro.FAVORITOS) { filtro = Filtro.FAVORITOS }
+                    Aba("Todos", filtro == Filtro.TODOS, quantos = jogos.size) { filtro = Filtro.TODOS }
+                    Plataforma.entries.filter { p -> jogos.any { it.plataforma == p } }.forEach { p -> Aba(p.nome, filtro == p, cor = Color(p.cor), quantos = jogos.count { it.plataforma == p }) { filtro = p } }
+                    Aba("Favoritos", filtro == Filtro.FAVORITOS, quantos = remember(jogos, versao) { jogos.count(historico::favorito) }) { filtro = Filtro.FAVORITOS }
                 }
                 Spacer(Modifier.width(12.dp))
                 AvisoControle(controles)
             }
+            Box(Modifier.fillMaxWidth().height(0.dp).zIndex(1f).padding(end = 48.dp), contentAlignment = Alignment.TopEnd) {
+                Box(Modifier.wrapContentHeight(unbounded = true, align = Alignment.Top)) { chegou?.let { ChegouControle(it) } }
+            }
             Destaque(atual)
             Legenda(visiveis.size, filtro)
-            if (visiveis.isEmpty()) Text("Nenhum favorito ainda. Com um jogo selecionado, aperte X no controle Nintendo (Y nos outros) ou segure OK.",
+            if (visiveis.isEmpty()) Text("Nenhum favorito ainda. Com um jogo selecionado, aperte X no controle Nintendo (Y nos outros), ou segure OK e escolha favoritos.",
                 color = Apagado, fontSize = 16.sp, modifier = Modifier.padding(horizontal = 48.dp, vertical = 30.dp))
             LazyVerticalGrid(
                 GridCells.Fixed(4), Modifier.fillMaxWidth().weight(1f), grade,
@@ -581,8 +677,7 @@ class MainActivity : ComponentActivity() {
                 horizontalArrangement = Arrangement.spacedBy(18.dp), verticalArrangement = Arrangement.spacedBy(18.dp),
             ) {
                 itemsIndexed(visiveis, key = { _, j -> j.id }) { i, j ->
-                    Cartao(j, (if (i == 0) Modifier.focusRequester(primeiro) else Modifier)
-                        )
+                    Cartao(j, (if (i == 0) Modifier.focusRequester(primeiro) else Modifier).then(if (j.id == focarEm) Modifier.focusRequester(vizinho) else Modifier))
                 }
             }
             Box(Modifier.fillMaxWidth().padding(start = 48.dp, end = 40.dp, top = 4.dp, bottom = 8.dp)) {
@@ -643,7 +738,8 @@ class MainActivity : ComponentActivity() {
         val nintendo = remember(controles) { Controle.conectados().any { Controle.nintendo(it) } }
         Tecla(if (controles.isEmpty()) "OK" else "A", "Abrir o jogo", Verde)
         Spacer(Modifier.width(18.dp))
-        if (controles.isEmpty()) Tecla("Segure OK", "Favorito", Apagado) else Tecla(if (nintendo) "X" else "Y", "Favorito", Apagado)
+        if (controles.isNotEmpty()) { Tecla(if (nintendo) "X" else "Y", "Favorito", Apagado); Spacer(Modifier.width(18.dp)) }
+        Tecla(if (controles.isEmpty()) "Segure OK" else "Segure A", if (controles.isEmpty()) "Favorito ou excluir" else "Excluir", Apagado)
     }
 
     @Composable
@@ -654,14 +750,19 @@ class MainActivity : ComponentActivity() {
     }
 
     @Composable
-    private fun Aba(texto: String, ativa: Boolean, modifier: Modifier = Modifier, tamanho: Int = 14, cor: Color? = null, aoClicar: () -> Unit) {
+    private fun Aba(texto: String, ativa: Boolean, modifier: Modifier = Modifier, tamanho: Int = 14, cor: Color? = null, quantos: Int? = null, aoClicar: () -> Unit) {
         var foco by remember { mutableStateOf(false) }
         val toque = remember { MutableInteractionSource() }
-        Text(texto, color = if (foco) Fundo else if (ativa) (if (cor != null) Color.White else Claro) else Apagado, fontSize = tamanho.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
-            modifier = modifier.padding(end = 2.dp).clip(RoundedCornerShape(20.dp))
+        val tinta = if (foco) Fundo else if (ativa) (if (cor != null) Color.White else Claro) else Apagado
+        Column(modifier.padding(end = 2.dp).clip(RoundedCornerShape(20.dp))
                 .background(if (foco) Claro else if (ativa) cor ?: Claro.copy(alpha = .16f) else Color.Transparent)
                 .onFocusChanged { foco = it.isFocused; if (it.isFocused) focoNaGrade = false }
-                .combinedClickable(toque, null, onClick = aoClicar).padding(horizontal = 7.dp, vertical = 7.dp))
+                .combinedClickable(toque, null, onClick = aoClicar).padding(horizontal = 7.dp, vertical = if (quantos == null) 7.dp else 3.dp),
+            horizontalAlignment = Alignment.Start) {
+            // quantos jogos tem nessa aba, no canto de cima do nome
+            if (quantos != null) Text("$quantos", color = if (foco || ativa) tinta else Color(0xFFF2B632), fontSize = 12.sp, lineHeight = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+            Text(texto, color = tinta, fontSize = tamanho.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+        }
     }
 
     @OptIn(ExperimentalFoundationApi::class)
@@ -672,7 +773,7 @@ class MainActivity : ComponentActivity() {
         val escala by animateFloatAsState(if (foco) 1.05f else 1f, label = "cartao")
         Column(modifier.graphicsLayer { scaleX = escala; scaleY = escala }
             .onFocusChanged { foco = it.isFocused; if (it.isFocused) { emFoco = j; focoNaGrade = true } }
-            .combinedClickable(toque, null, onLongClick = { favoritar(j) }, onClick = { escolher(j) })) {
+            .combinedClickable(toque, null, onLongClick = { opcoes = j }, onClick = { escolher(j) })) {
             Box(Modifier.fillMaxWidth().aspectRatio(512f / 357f).contorno(foco).padding(4.dp).clip(RoundedCornerShape(8.dp)).background(Painel)) {
                 if (j.capa == null) Column(Modifier.fillMaxSize().padding(14.dp), Arrangement.Center, Alignment.CenterHorizontally) {
                     Text(j.titulo, color = Claro, fontSize = 17.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, maxLines = 3)

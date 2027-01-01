@@ -140,8 +140,21 @@ object Organizador {
         }.distinct()
         // "output.bin" que a versão 1.1.3 guardou fechado na pasta do Mega Drive: abre agora
         val disfarcados = Plataforma.entries.flatMap { soltos(b.jogos(it)) }.filter(Pacote::disfarcado)
-        return (origens.flatMap(::soltos) + baixados() + disfarcados).distinctBy { it.path }
+        val fora = excluidos(b)
+        return (origens.flatMap(::soltos) + baixados() + disfarcados).distinctBy { it.path }.filter { marca(it) !in fora }
     }
+
+    private fun marca(f: File) = "${f.path}|${f.length()}|${f.lastModified()}"
+    private fun lista(b: Biblioteca) = File(b.raiz, "excluidos.txt")
+    private fun excluidos(b: Biblioteca): Set<String> = runCatching { lista(b).readLines().toSet() }.getOrDefault(emptySet())
+
+    /** Se ficou uma cópia do jogo em Download ou solta no pendrive, ela não recoloca na lista o que a pessoa excluiu. */
+    fun naoTrazerDeVolta(b: Biblioteca, j: Jogo) = runCatching {
+        val copias = candidatos(b, b.removiveis).filter { f ->
+            f != j.arquivo && plataforma(f) == j.plataforma && j.arquivo.name in (Pacote.dentro(f)?.arquivos?.values ?: listOf(f.name))
+        }.map(::marca)
+        if (copias.isNotEmpty()) Arquivos.gravar(lista(b), (excluidos(b) + copias).joinToString("\n").toByteArray())
+    }.onFailure { Log.w(TAG, "excluidos", it) }
 
     private fun organizarTudo(b: Biblioteca, volumes: List<File>): List<String> {
         val novos = mutableListOf<String>()
@@ -153,7 +166,8 @@ object Organizador {
                     // pacote com nome errado que já virou jogo: sai da lista (não abriria)
                     if (jaTem(b, p, f)) { if (Pacote.disfarcado(f)) f.delete(); return@runCatching }
                     abrirPacote(f, d, b.jogos(p))
-                    f.delete()   // o jogo já está na lista, fora do pacote
+                    // o jogo já está na lista, fora do pacote; se o pacote tem mais coisas, ele fica
+                    if (d.sobra <= 1024 * 1024 || f.path.startsWith(b.raiz.path + "/")) f.delete()
                     novos += titulos(d)
                     Log.i(TAG, "abriu ${f.path} em ${p.pasta}")
                     return@runCatching
@@ -188,17 +202,19 @@ object Organizador {
         if (ext == "bin") {
             // .bin com .cue do lado é CD de PlayStation (vai junto com o .cue); sozinho e pequeno é Mega Drive
             if (temCue(f)) return null
-            return if (f.length() <= 8L * 1024 * 1024) Plataforma.MEGA else null
+            return if (f.length() <= 8L * 1024 * 1024 && Pacote.ehMega(f)) Plataforma.MEGA else null
         }
         if (ext == "7z") return Pacote.dentro(f)?.plataforma
         // com nome errado, só entra se der para abrir (fechado, o emulador não abriria)
         if (ext == "zip") return Pacote.dentro(f)?.plataforma ?: if (Pacote.disfarcado(f)) null else doZip(f)
+        if (ext == "md" && !Pacote.ehMega(f)) return null   // README.md e outros textos
         return Plataforma.entries.firstOrNull { p -> p != Plataforma.ARCADE && ext in p.extensoes && (ext != "bin") }
     }
 
     private fun doZip(f: File): Plataforma? = runCatching {
         ZipFile(f).use { z ->
-            val exts = z.entries().asSequence().filter { !it.isDirectory }.map { it.name.substringAfterLast('.', "").lowercase() }.toSet()
+            val fora = Pacote.naoJogos(z)
+            val exts = z.entries().asSequence().filter { !it.isDirectory && it.name !in fora }.map { it.name.substringAfterLast('.', "").lowercase() }.toSet()
             Plataforma.entries.firstOrNull { p -> p != Plataforma.ARCADE && p != Plataforma.PS1 && exts.any { it in p.extensoes && it != "bin" } }
                 ?: Plataforma.MEGA.takeIf { "bin" in exts && z.size() == 1 }
                 // arcade: o .zip tem o nome curto do jogo (kof98.zip, dino.zip)
@@ -206,7 +222,7 @@ object Organizador {
         }
     }.getOrNull()
 
-    private fun binsDoCue(cue: File) = Regex("""FILE\s+"([^"]+)"""", RegexOption.IGNORE_CASE).findAll(runCatching { cue.readText() }.getOrDefault(""))
+    fun binsDoCue(cue: File) = Regex("""FILE\s+"([^"]+)"""", RegexOption.IGNORE_CASE).findAll(runCatching { cue.readText() }.getOrDefault(""))
         .map { File(cue.parentFile, it.groupValues[1]) }.filter { it.isFile }.toList()
 
     /** Renomeia; se for de um aparelho para outro (Download -> pendrive), copia, confere o tamanho e só então apaga. */

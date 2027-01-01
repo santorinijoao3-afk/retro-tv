@@ -76,11 +76,43 @@ fun Botao(texto: String, modifier: Modifier = Modifier, detalhe: String? = null,
 
 fun Modifier.contorno(foco: Boolean) = border(3.dp, if (foco) Claro else Color.Transparent, RoundedCornerShape(11.dp))
 
-/** Desenho de um controle: verde quando há controle; cinza com um risco vermelho por cima quando não há. */
+/** Um controle ligado: número do jogador (1 a 4), nome curto e a chave do aparelho. */
+data class Jogador(val numero: Int, val nome: String, val chave: String)
+
+/** Cor de cada jogador, igual às luzinhas dos videogames: 1 verde, 2 azul, 3 laranja, 4 rosa. */
+fun corJogador(n: Int) = when (n) { 2 -> Color(0xFF4FA3F7); 3 -> Color(0xFFF28C38); 4 -> Color(0xFFE866B0); else -> Verde }
+
+/** Desenho do controle com o número do jogador numa bolinha no canto. */
 @Composable
-fun IconeControle(ligado: Boolean) = Canvas(Modifier.size(46.dp, 32.dp)) {
+fun IconeJogador(n: Int, largura: Int = 46) = Box(Modifier.size((largura + 8).dp, (largura * 32 / 46 + 6).dp)) {
+    Box(Modifier.align(Alignment.TopStart)) { IconeControle(true, corJogador(n), largura) }
+    Box(
+        Modifier.align(Alignment.BottomEnd).size(19.dp).background(Color(0xFF15121C), RoundedCornerShape(50)).padding(2.dp)
+            .background(corJogador(n), RoundedCornerShape(50)),
+        contentAlignment = Alignment.Center,
+    ) { Text("$n", color = Color(0xFF15121C), fontSize = 11.sp, fontWeight = FontWeight.Black, maxLines = 1) }
+}
+
+/** Aviso que aparece por alguns segundos quando um controle conecta. */
+@Composable
+fun ChegouControle(j: Jogador) = Row(
+    Modifier.padding(top = 10.dp).background(Color(0xF21E1A28), RoundedCornerShape(14.dp)).border(2.dp, corJogador(j.numero), RoundedCornerShape(14.dp))
+        .padding(horizontal = 16.dp, vertical = 10.dp),
+    verticalAlignment = Alignment.CenterVertically,
+) {
+    IconeJogador(j.numero)
+    Spacer(Modifier.width(12.dp))
+    Column {
+        Text("Jogador ${j.numero} conectado", color = corJogador(j.numero), fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+        Text(j.nome, color = Claro.copy(alpha = .8f), fontSize = 12.sp, maxLines = 1, softWrap = false)
+    }
+}
+
+/** Desenho de um controle: colorido quando há controle; cinza com um risco vermelho por cima quando não há. */
+@Composable
+fun IconeControle(ligado: Boolean, corLigado: Color = Verde, largura: Int = 46) = Canvas(Modifier.size(largura.dp, (largura * 32 / 46).dp)) {
     // desenho no formato do controle do Thiago (estilo Pro: analógicos desencontrados e alças largas)
-    val cor = if (ligado) Verde else Apagado
+    val cor = if (ligado) corLigado else Apagado
     val w = size.width; val h = size.height
     fun o(x: Float, y: Float) = Offset(w * x, h * y)
     drawPath(Path().apply {
@@ -112,21 +144,33 @@ fun IconeControle(ligado: Boolean) = Canvas(Modifier.size(46.dp, 32.dp)) {
 
 /** Canto de cima, à direita, da tela de jogos. */
 @Composable
-fun AvisoControle(nomes: List<String>) = Row(verticalAlignment = Alignment.CenterVertically) {
-    IconeControle(nomes.isNotEmpty())
-    Spacer(Modifier.width(10.dp))
-    when (nomes.size) {
-        0 -> Column {
-            Text("Nenhum controle", color = Amarelo, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
-            Text("Conecte um controle na TV", color = Apagado, fontSize = 11.sp, maxLines = 1, softWrap = false)
+fun AvisoControle(lista: List<Jogador>) = Row(verticalAlignment = Alignment.CenterVertically) {
+    when (lista.size) {
+        0 -> {
+            IconeControle(false)
+            Spacer(Modifier.width(10.dp))
+            Column {
+                Text("Nenhum controle", color = Amarelo, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+                Text("Conecte um controle na TV", color = Apagado, fontSize = 11.sp, maxLines = 1, softWrap = false)
+            }
         }
-        1 -> Column {
-            Text(nomes[0], color = Verde, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
-            Text("Conectado", color = Apagado, fontSize = 11.sp, maxLines = 1, softWrap = false)
+        // um controle: mesmo tamanho de antes, com o número do jogador
+        1 -> {
+            val j = lista[0]
+            IconeJogador(j.numero)
+            Spacer(Modifier.width(8.dp))
+            Column {
+                Text(j.nome, color = corJogador(j.numero), fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+                Text("Jogador ${j.numero} · conectado", color = Apagado, fontSize = 11.sp, maxLines = 1, softWrap = false)
+            }
         }
-        else -> Column {
-            Text("${nomes.size} controles conectados", color = Verde, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
-            Text(nomes.joinToString(" + "), color = Apagado, fontSize = 11.sp, maxLines = 1, softWrap = false)
+        // dois ou mais: um desenho para cada controle, o espaço cresce a cada um que liga
+        else -> lista.forEachIndexed { i, j ->
+            if (i > 0) Spacer(Modifier.width(10.dp))
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                IconeJogador(j.numero, 38)
+                Text("Jogador ${j.numero}", color = corJogador(j.numero), fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+            }
         }
     }
 }

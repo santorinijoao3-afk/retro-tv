@@ -93,9 +93,40 @@ class Biblioteca(val raiz: File, val removiveis: List<File> = emptyList()) {
     fun listar(): List<Jogo> = Plataforma.entries.flatMap { p ->
         val capas = capas(p).listFiles().orEmpty().filter { it.length() > 0 }.associateBy { it.nameWithoutExtension }
         jogos(p).listFiles().orEmpty()
-            .filter { it.isFile && !it.name.startsWith(".") && p.aceita(it.extension.lowercase()) }
+            .filter { it.isFile && !it.name.startsWith(".") && p.aceita(it.extension.lowercase()) && !(it.extension.equals("md", true) && it.length() < 32 * 1024) }
             .map { Jogo(it, p, Nomes.titulo(it.nameWithoutExtension, p), Nomes.emPortugues(it.nameWithoutExtension), capas[it.nameWithoutExtension]) }
     }.sortedBy { Nomes.chave(it.titulo) }
+
+    private fun progresso(j: Jogo) = listOf(save(j.base, j.plataforma)) +
+        File(raiz, "estados/${j.plataforma.pasta}").listFiles().orEmpty().filter { it.name.startsWith(j.base + ".") && it.name.removePrefix(j.base + ".").count { c -> c == '.' } == 1 && it.extension == "est" }
+    fun temProgresso(j: Jogo) = progresso(j).any { it.exists() }
+
+    /** Tudo o que é deste jogo: o arquivo, os .bin do CD e os discos da lista .m3u (menos o que outro jogo também usa). */
+    fun arquivos(j: Jogo): List<File> {
+        val pasta = j.arquivo.parentFile!!
+        fun citados(f: File): List<File> = when (f.extension.lowercase()) {
+            "cue" -> Organizador.binsDoCue(f)
+            "m3u" -> runCatching { f.readLines() }.getOrDefault(emptyList()).map { File(pasta, it.trim()) }.filter { it.isFile && it.parentFile == pasta }.flatMap { listOf(it) + citados(it) }
+            else -> emptyList()
+        }
+        val meus = (citados(j.arquivo) + j.arquivo).distinct()
+        val dosOutros = pasta.listFiles().orEmpty().filter { it.extension.lowercase() in setOf("cue", "m3u") && it !in meus }.flatMap(::citados).toSet()
+        return meus.filter { it == j.arquivo || it !in dosOutros }
+    }
+
+    /** Apaga o jogo e a capa; o progresso só se a pessoa quiser. Devolve false se o aparelho não deixou apagar. */
+    fun excluir(j: Jogo, comProgresso: Boolean): Boolean {
+        Organizador.naoTrazerDeVolta(this, j)
+        val l = arquivos(j)
+        if (!j.arquivo.delete() && j.arquivo.exists()) return false
+        l.forEach { it.delete() }
+        // o mesmo nome em outro formato usa a mesma capa e o mesmo progresso
+        if (jogos(j.plataforma).listFiles().orEmpty().any { it.nameWithoutExtension == j.base && j.plataforma.aceita(it.extension.lowercase()) }) return true
+        capas(j.plataforma).listFiles().orEmpty().filter { it.nameWithoutExtension == j.base }.forEach { it.delete() }
+        if (comProgresso) progresso(j).forEach { it.delete() }
+        Capas.esquecer(j)
+        return true
+    }
 
     companion object {
         /** Memória da TV e pendrives, para a pessoa escolher um arquivo. */
@@ -161,6 +192,7 @@ object Nomes {
 object Capas {
     private var listas = mutableMapOf<Plataforma, Map<String, List<String>>>()
     private val semCapa = mutableSetOf<String>()
+    fun esquecer(j: Jogo) { semCapa -= j.id }
 
     private fun lista(c: Context, p: Plataforma) = listas.getOrPut(p) {
         c.assets.open("capas_${p.pasta}.txt").bufferedReader().readLines().groupBy { Nomes.chave(it) }
@@ -270,5 +302,6 @@ class Historico(c: Context) {
     fun favorito(j: Jogo) = p.getBoolean("fav:" + j.id, false)
     fun abriu(j: Jogo) = p.edit().putLong("ult:" + j.id, System.currentTimeMillis()).apply()
     fun somar(id: String, s: Long) = p.edit().putLong("seg:$id", p.getLong("seg:$id", 0) + s).apply()
+    fun excluiu(j: Jogo, comProgresso: Boolean) = p.edit().remove("fav:" + j.id).apply { if (comProgresso) { remove("ult:" + j.id); remove("seg:" + j.id) } }.apply()
     fun favoritar(j: Jogo) = p.edit().putBoolean("fav:" + j.id, !favorito(j)).apply()
 }

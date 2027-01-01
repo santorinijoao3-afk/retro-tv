@@ -11,6 +11,19 @@ object Controle {
 
     fun nintendo(d: InputDevice?) = d?.vendorId == NINTENDO
 
+    /** Vaga de cada controle (0 = Jogador 1). Vale para a tela de jogos e para o jogo; quem reconecta pega a vaga livre mais baixa. */
+    private val vagas = LinkedHashMap<String, Int>()
+
+    /** Controles ligados, com a vaga de cada um, do Jogador 1 ao 4. */
+    @Synchronized fun jogadores(): List<Pair<Int, InputDevice>> {
+        val ligados = conectados().sortedBy { it.id }
+        vagas.keys.retainAll(ligados.map { it.descriptor }.toSet())
+        ligados.forEach { d -> vagas.getOrPut(d.descriptor) { (0..3).firstOrNull { it !in vagas.values } ?: 3 } }
+        return ligados.map { vagas.getValue(it.descriptor) to it }.sortedBy { it.first }
+    }
+
+    fun vaga(d: InputDevice): Int = jogadores().firstOrNull { it.second.descriptor == d.descriptor }?.first ?: 0
+
     fun conectados(): List<InputDevice> = InputDevice.getDeviceIds().toList().mapNotNull(InputDevice::getDevice).filter(::ehControle)
 
     /** Nome curto para o aviso do canto: "Nintendo Switch Pro Controller" vira "Pro Controller". */
