@@ -91,6 +91,7 @@ class JogoActivity : ComponentActivity() {
     private val termometro by lazy {
         if (android.os.Build.VERSION.SDK_INT >= 29) android.os.PowerManager.OnThermalStatusChangedListener { n -> mudouCalor(n) } else null
     }
+    private val mudouCelular: () -> Unit = { conferirControles() }
     private val aparelhos = object : android.hardware.input.InputManager.InputDeviceListener {
         override fun onInputDeviceAdded(id: Int) = conferirControles()
         override fun onInputDeviceRemoved(id: Int) = conferirControles()
@@ -118,7 +119,7 @@ class JogoActivity : ComponentActivity() {
     private var desde = 0L
 
     private val portas = LinkedHashMap<String, Int>()
-    private var vistos = Controle.jogadores().map { it.second.descriptor }.toSet()
+    private var vistos = Controle.jogadores().map { it.second.chave }.toSet()
     private val apertados = HashSet<Pair<Int, Int>>()
     private val direcao = HashMap<Int, Pair<Int, Int>>()
     private val ajustes by lazy { getSharedPreferences("jogo", MODE_PRIVATE) }
@@ -144,7 +145,8 @@ class JogoActivity : ComponentActivity() {
         guiaAbertura = guiaAoAbrir && !continuar
 
         val raiz = FrameLayout(this).apply { setBackgroundColor(android.graphics.Color.BLACK) }
-        totalControles = Controle.conectados().size
+        totalControles = Controle.jogadores().size
+        Celular.ouvintes += mudouCelular
         if (android.os.Build.VERSION.SDK_INT >= 29) termometro?.let { getSystemService(android.os.PowerManager::class.java).addThermalStatusListener(it) }
         getSystemService(android.hardware.input.InputManager::class.java).registerInputDeviceListener(aparelhos, null)
         val menu = ComposeView(this).apply { setContent { Camada() } }
@@ -366,8 +368,8 @@ class JogoActivity : ComponentActivity() {
         val lista = Controle.jogadores()
         val agora = lista.size
         if (agora > totalControles && semControle != true && pronto)
-            lista.lastOrNull { (_, d) -> d.descriptor !in vistos }?.let { (n, d) -> avisar("${Controle.apelido(d.name)} conectado: Jogador ${n + 1}") }
-        vistos = lista.map { it.second.descriptor }.toSet()
+            lista.lastOrNull { (_, l) -> l.chave !in vistos }?.let { (n, l) -> avisar("${l.nome} conectado: Jogador ${n + 1}") }
+        vistos = lista.map { it.second.chave }.toSet()
         if (agora < totalControles && pronto && erro == null) {
             semControle = true
             pausar()
@@ -446,6 +448,7 @@ class JogoActivity : ComponentActivity() {
     override fun onDestroy() {
         if (android.os.Build.VERSION.SDK_INT >= 29) termometro?.let { getSystemService(android.os.PowerManager::class.java).removeThermalStatusListener(it) }
         getSystemService(android.hardware.input.InputManager::class.java).unregisterInputDeviceListener(aparelhos)
+        Celular.ouvintes -= mudouCelular
         if (tela != null) motor.ciclo.currentState = Lifecycle.State.DESTROYED
         super.onDestroy()
         // saiu do jogo de verdade: o processo do jogo fecha e devolve a memória (Fire TV Stick tem pouca).
@@ -494,7 +497,7 @@ class JogoActivity : ComponentActivity() {
         if (guiaAbertura && !solta) { if (pronto) { guiaAbertura = false; teclaDoGuia = e.keyCode }; return true }
         if (teclaDoGuia == e.keyCode) { if (solta) teclaDoGuia = 0; return true }
         if (e.repeatCount > 0) return true
-        val p = porta(e.device)
+        val p = Celular.vagaDoToque(e) ?: porta(e.device)
         tela?.sendKeyEvent(e.action, c, p)
         if (solta) apertados -= p to c else apertados += p to c
         if ((p to KeyEvent.KEYCODE_BUTTON_START) in apertados && (p to KeyEvent.KEYCODE_BUTTON_SELECT) in apertados) pausar()
@@ -545,7 +548,7 @@ class JogoActivity : ComponentActivity() {
 
     // sem controle ligado: na TV do Thiago mostra o controle dele; na versão pública, o Xbox (o mais comum)
     private fun noPadraoNintendo() = "xbox=1" !in intent.getStringExtra("opcoes").orEmpty() &&
-        Controle.conectados().let { c -> (c.isEmpty() && !BuildConfig.PUBLICA) || c.any { Controle.nintendo(it) } }
+        Controle.conectados().let { c -> (c.isEmpty() && !BuildConfig.PUBLICA) || c.any { Controle.nintendo(it) } || Celular.ligados.isNotEmpty() }
 
     @Composable
     private fun Pausa() {

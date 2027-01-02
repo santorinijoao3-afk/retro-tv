@@ -112,9 +112,18 @@ class MainActivity : ComponentActivity() {
         override fun onInputDeviceRemoved(id: Int) = contar()
         override fun onInputDeviceChanged(id: Int) = contar()
     }
+    private val mudouCelular: () -> Unit = { contar() }
+    /** Janela "Controle virtual" (código QR). */
+    private var celularAberto by mutableStateOf(false)
     private fun contar() {
         val antes = controles
-        controles = Controle.jogadores().map { (n, d) -> Jogador(n + 1, Controle.apelido(d.name), d.descriptor) }
+        // teste: --es bateria_teste "80,15c,45" (por jogador; c = carregando)
+        val teste = intent.getStringExtra("bateria_teste")?.split(",")
+        controles = Controle.jogadores().map { (n, l) ->
+            val t = teste?.getOrNull(n)?.trim()
+            val (carga, carregando) = if (t != null) t.trimEnd('c').toIntOrNull() to t.endsWith("c") else l.aparelho?.let(Controle::bateria) ?: (null to false)
+            Jogador(n + 1, l.nome, l.chave, carga, carregando, celular = l.aparelho == null)
+        }
         val novo = controles.lastOrNull { c -> antes.none { it.chave == c.chave } }
         if (novo != null && antes.size < controles.size && ::historico.isInitialized) {
             chegou = novo
@@ -170,6 +179,10 @@ class MainActivity : ComponentActivity() {
         direto = intent.getStringExtra("jogo")
         abertura = savedInstanceState == null && direto == null && !intent.getBooleanExtra("descanso", false)
         getSystemService(InputManager::class.java).registerInputDeviceListener(aparelhos, null)
+        Celular.iniciar(this)
+        Celular.ouvintes += mudouCelular
+        // a bateria muda devagar: confere de minuto em minuto
+        lifecycleScope.launch { while (true) { delay(60_000); if (controles.isNotEmpty()) contar() } }
         historico = Historico(this)
         registerReceiver(volumes, IntentFilter().apply {
             addAction(Intent.ACTION_MEDIA_MOUNTED); addAction(Intent.ACTION_MEDIA_EJECT); addAction(Intent.ACTION_MEDIA_UNMOUNTED)
@@ -206,7 +219,7 @@ class MainActivity : ComponentActivity() {
         // voltou da tela de liberar: se liberou, já abre o instalador
         if (esperandoLiberar && Atualizacao.podeInstalar(this)) { esperandoLiberar = false; erroAtualizacao = null; apkBaixado?.let { Atualizacao.instalar(this, it) } }
         ultimoToque = android.os.SystemClock.uptimeMillis(); descanso = false; contar(); procurar() }
-    override fun onDestroy() { getSystemService(InputManager::class.java).unregisterInputDeviceListener(aparelhos); unregisterReceiver(volumes); super.onDestroy() }
+    override fun onDestroy() { getSystemService(InputManager::class.java).unregisterInputDeviceListener(aparelhos); Celular.ouvintes -= mudouCelular; unregisterReceiver(volumes); super.onDestroy() }
 
     private var novos = emptyList<String>()
     private val avisados = mutableSetOf<String>()
@@ -398,7 +411,7 @@ class MainActivity : ComponentActivity() {
         // qualquer botão só fecha o descanso (não abre jogo sem querer)
         if (descanso) { if (e.action == KeyEvent.ACTION_UP) descanso = false; return true }
         if (e.keyCode in intArrayOf(KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_ESCAPE)) return super.dispatchKeyEvent(e)
-        if (e.keyCode == KeyEvent.KEYCODE_DPAD_DOWN && perguntar == null && !avisoLegal && focoNaGrade && emFoco?.id in ultimaFila) {
+        if (e.keyCode == KeyEvent.KEYCODE_DPAD_DOWN && perguntar == null && !avisoLegal && !celularAberto && focoNaGrade && emFoco?.id in ultimaFila) {
             if (e.action == KeyEvent.ACTION_DOWN) runCatching { legal.requestFocus() }.onFailure { x -> android.util.Log.e("RetroTV", "legal", x) }
             return true
         }
@@ -574,6 +587,7 @@ class MainActivity : ComponentActivity() {
         opcoes?.let { Opcoes(it) }
         if (nova != null && !descanso && !abertura) NovaVersao(nova!!)
         if (avisoLegal) AvisoLegal()
+        if (celularAberto) JanelaCelular(controles) { celularAberto = false }
     }
 
     @Composable
@@ -680,11 +694,13 @@ class MainActivity : ComponentActivity() {
                     Cartao(j, (if (i == 0) Modifier.focusRequester(primeiro) else Modifier).then(if (j.id == focarEm) Modifier.focusRequester(vizinho) else Modifier))
                 }
             }
-            Box(Modifier.fillMaxWidth().padding(start = 48.dp, end = 40.dp, top = 4.dp, bottom = 8.dp)) {
+            Row(Modifier.fillMaxWidth().padding(start = 48.dp, end = 40.dp, top = 4.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Aba("Procurar jogos", false, Modifier.onFocusChanged { if (it.isFocused) focoNaGrade = false }, tamanho = 12) { procurarJogos() }
                 Text("© 2026 Retro TV ${BuildConfig.VERSION_NAME} — Desenvolvido por Thiago Cesar. Todos os direitos reservados.", color = Apagado, fontSize = 12.sp, maxLines = 1,
-                    textAlign = TextAlign.Center, modifier = Modifier.align(Alignment.Center))
-                Aba("Procurar jogos", false, Modifier.align(Alignment.CenterStart).onFocusChanged { if (it.isFocused) focoNaGrade = false }, tamanho = 12) { procurarJogos() }
-                Aba("Aviso legal", false, Modifier.align(Alignment.CenterEnd).focusRequester(legal).onFocusChanged { if (it.isFocused) focoNaGrade = false }, tamanho = 12) { avisoLegal = true }
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, textAlign = TextAlign.Center, modifier = Modifier.weight(1f).padding(horizontal = 12.dp))
+                Aba("📱 Controle virtual", false, tamanho = 12) { celularAberto = true }
+                Spacer(Modifier.width(6.dp))
+                Aba("Aviso legal", false, Modifier.focusRequester(legal).onFocusChanged { if (it.isFocused) focoNaGrade = false }, tamanho = 12) { avisoLegal = true }
             }
         }
     }
@@ -735,7 +751,7 @@ class MainActivity : ComponentActivity() {
             else -> if (quantos == 1) "1 jogo instalado" else "$quantos jogos instalados"
         }, color = if (filtro is Plataforma) lerp(Color(filtro.cor), Color.White, .45f) else Amarelo, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1)
         Spacer(Modifier.weight(1f))
-        val nintendo = remember(controles) { Controle.conectados().any { Controle.nintendo(it) } }
+        val nintendo = remember(controles) { Controle.conectados().any { Controle.nintendo(it) } || controles.any { it.celular } }
         Tecla(if (controles.isEmpty()) "OK" else "A", "Abrir o jogo", Verde)
         Spacer(Modifier.width(18.dp))
         if (controles.isNotEmpty()) { Tecla(if (nintendo) "X" else "Y", "Favorito", Apagado); Spacer(Modifier.width(18.dp)) }

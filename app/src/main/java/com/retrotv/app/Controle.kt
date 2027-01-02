@@ -14,15 +14,22 @@ object Controle {
     /** Vaga de cada controle (0 = Jogador 1). Vale para a tela de jogos e para o jogo; quem reconecta pega a vaga livre mais baixa. */
     private val vagas = LinkedHashMap<String, Int>()
 
-    /** Controles ligados, com a vaga de cada um, do Jogador 1 ao 4. */
-    @Synchronized fun jogadores(): List<Pair<Int, InputDevice>> {
-        val ligados = conectados().sortedBy { it.id }
-        vagas.keys.retainAll(ligados.map { it.descriptor }.toSet())
-        ligados.forEach { d -> vagas.getOrPut(d.descriptor) { (0..3).firstOrNull { it !in vagas.values } ?: 3 } }
-        return ligados.map { vagas.getValue(it.descriptor) to it }.sortedBy { it.first }
+    /** Um jogador ligado: controle de verdade (aparelho) ou celular pelo Wi-Fi (aparelho = null). */
+    data class Ligado(val chave: String, val nome: String, val aparelho: InputDevice?)
+
+    /** Controles e celulares ligados, com a vaga de cada um, do Jogador 1 ao 4. */
+    @Synchronized fun jogadores(): List<Pair<Int, Ligado>> {
+        val ligados = conectados().sortedBy { it.id }.map { Ligado(it.descriptor, apelido(it.name), it) } +
+            Celular.ligados.values.map { Ligado(it.chave, it.nome, null) }
+        vagas.keys.retainAll(ligados.map { it.chave }.toSet())
+        ligados.forEach { l -> vagas.getOrPut(l.chave) { (0..3).firstOrNull { it !in vagas.values } ?: 3 } }
+        val lista = ligados.map { vagas.getValue(it.chave) to it }.sortedBy { it.first }
+        lista.forEach { (n, l) -> if (l.aparelho == null) Celular.contarJogador(l.chave, n + 1) }
+        return lista
     }
 
-    fun vaga(d: InputDevice): Int = jogadores().firstOrNull { it.second.descriptor == d.descriptor }?.first ?: 0
+    fun vaga(d: InputDevice): Int = vagaDe(d.descriptor)
+    fun vagaDe(chave: String): Int = jogadores().firstOrNull { it.second.chave == chave }?.first ?: 0
 
     fun conectados(): List<InputDevice> = InputDevice.getDeviceIds().toList().mapNotNull(InputDevice::getDevice).filter(::ehControle)
 
@@ -45,7 +52,8 @@ object Controle {
     enum class Menu { OK, VOLTAR, FAVORITO }
 
     fun menu(e: KeyEvent): Menu? {
-        val n = nintendo(e.device)
+        // o controle do celular segue o padrão Nintendo, igual ao Pro Controller: A confirma, B volta
+        val n = nintendo(e.device) || Celular.vagaDoToque(e) != null
         return when (e.keyCode) {
             KEYCODE_BUTTON_A -> if (n) Menu.VOLTAR else Menu.OK
             KEYCODE_BUTTON_B -> if (n) Menu.OK else Menu.VOLTAR
@@ -78,6 +86,13 @@ object Controle {
         KEYCODE_ENTER -> KEYCODE_BUTTON_START
         KEYCODE_SPACE -> KEYCODE_BUTTON_SELECT
         else -> null
+    }
+    /** Carga do controle (0 a 100) e se está carregando; null quando o controle ou a TV não informam. */
+    fun bateria(d: InputDevice): Pair<Int?, Boolean> {
+        if (android.os.Build.VERSION.SDK_INT < 31) return null to false
+        val b = d.batteryState
+        if (!b.isPresent || b.capacity.isNaN()) return null to false
+        return (b.capacity * 100).toInt().coerceIn(0, 100) to (b.status == android.hardware.BatteryState.STATUS_CHARGING)
     }
 }
 

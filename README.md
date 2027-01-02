@@ -32,6 +32,8 @@ Depois de instalado, o Retro TV **avisa sozinho** quando sai versão nova. É s�
 | 🎨 **Uma cor por videogame** | Cada aba (Super Nintendo, Mega Drive, PlayStation…) tem a sua cor. |
 | ▶️ **Continuar de onde parou** | Ao abrir um jogo que você já jogou, ele pergunta se quer continuar de onde parou. |
 | 🎮 **Guia dos botões** | Ao abrir um jogo, mostra um desenho do controle com o que cada botão faz. Reconhece **controle de Xbox** e controles no **padrão Nintendo**. |
+| 📱 **Controle virtual** | Sem controle? Aponte a câmera do celular para o código QR na TV e o celular vira um controle, sem instalar nada. Até 4 celulares, cada um é um jogador. |
+| 🔋 **Bateria do controle** | Mostra a carga de cada controle no canto de cima, quando o controle e a TV informam. |
 | 🏁 **Feito para rodar liso** | Imagem melhorada quando a TV aguenta; se o jogo começar a pesar, ele volta sozinho para a imagem normal para não travar. |
 | ⭐ **Favoritos e últimos jogados** | Os jogos que você mais joga ficam sempre na frente. |
 | 🔄 **Atualiza pelo próprio app** | Aviso de versão nova com um botão só. |
@@ -98,7 +100,7 @@ O guia na tela muda sozinho conforme o controle conectado.
 | Menu do jogo (salvar, sair…) | **Menu + View** juntos | **+ e −** juntos |
 | Colocar ficha (arcade) | **View** | **−** |
 
-Sem controle? Dá para navegar com o controle remoto da TV.
+Sem controle? Dá para navegar com o controle remoto da TV, ou usar o **📱 Controle virtual** (botão ao lado do Aviso legal): o celular vira um controle no padrão Nintendo, pelo Wi-Fi de casa.
 
 ---
 

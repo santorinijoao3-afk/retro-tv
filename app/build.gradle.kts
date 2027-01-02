@@ -15,8 +15,8 @@ android {
         // 29 = pede acesso às pastas pela janelinha simples (Permitir/Negar): funciona no Fire TV Stick,
         // que não tem a tela "acesso a todos os arquivos"
         targetSdk = 29
-        versionCode = 9
-        versionName = "1.1.5"
+        versionCode = 10
+        versionName = "1.1.6"
         // endereço do arquivinho da atualização (GitHub Releases); vazio = atualização desligada
         // versão pública (GitHub): sem controle ligado, o guia mostra um controle Xbox
         buildConfigField("boolean", "PUBLICA", "${project.findProperty("publica") ?: "false"}")
@@ -44,6 +44,8 @@ dependencies {
     // jogos compactados em .7z
     implementation("org.apache.commons:commons-compress:1.27.1")
     implementation("org.tukaani:xz:1.10")
+    // código QR do "Controle virtual"
+    implementation("com.google.zxing:core:3.5.3")
     implementation(platform("androidx.compose:compose-bom:2026.12.00"))
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.foundation:foundation")

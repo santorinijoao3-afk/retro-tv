@@ -77,15 +77,41 @@ fun Botao(texto: String, modifier: Modifier = Modifier, detalhe: String? = null,
 fun Modifier.contorno(foco: Boolean) = border(3.dp, if (foco) Claro else Color.Transparent, RoundedCornerShape(11.dp))
 
 /** Um controle ligado: número do jogador (1 a 4), nome curto e a chave do aparelho. */
-data class Jogador(val numero: Int, val nome: String, val chave: String)
+data class Jogador(val numero: Int, val nome: String, val chave: String, val bateria: Int? = null, val carregando: Boolean = false, val celular: Boolean = false)
+
+/** Cor da bateria: verde cheia, amarela pela metade, vermelha acabando. */
+fun corBateria(p: Int) = when { p <= 20 -> Color(0xFFE0453A); p <= 50 -> Amarelo; else -> Verde }
+
+/** Pilha desenhada com a carga por dentro e um raio quando está carregando; some quando o controle não informa a bateria. */
+@Composable
+fun Bateria(j: Jogador, fonte: Int = 11) {
+    val p = j.bateria ?: return
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Canvas(Modifier.size((fonte * 2).dp, fonte.dp)) {
+            val w = size.width; val h = size.height; val cor = corBateria(p)
+            val corpo = w * .88f; val traco = h * .14f
+            drawRoundRect(Claro.copy(alpha = .75f), Offset(traco / 2, traco / 2), Size(corpo - traco, h - traco),
+                androidx.compose.ui.geometry.CornerRadius(h * .2f), style = androidx.compose.ui.graphics.drawscope.Stroke(traco))
+            drawRect(Claro.copy(alpha = .75f), Offset(corpo, h * .3f), Size(w - corpo, h * .4f))
+            val dentro = corpo - traco * 3
+            drawRect(cor, Offset(traco * 1.5f, traco * 1.5f), Size(dentro * (p.coerceIn(4, 100) / 100f), h - traco * 3))
+            if (j.carregando) drawPath(Path().apply {
+                moveTo(corpo * .56f, h * .05f); lineTo(corpo * .34f, h * .56f); lineTo(corpo * .5f, h * .56f)
+                lineTo(corpo * .42f, h * .95f); lineTo(corpo * .68f, h * .42f); lineTo(corpo * .52f, h * .42f); close()
+            }, Color.White)
+        }
+        Spacer(Modifier.width(3.dp))
+        Text("$p%", color = corBateria(p), fontSize = fonte.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+    }
+}
 
 /** Cor de cada jogador, igual às luzinhas dos videogames: 1 verde, 2 azul, 3 laranja, 4 rosa. */
 fun corJogador(n: Int) = when (n) { 2 -> Color(0xFF4FA3F7); 3 -> Color(0xFFF28C38); 4 -> Color(0xFFE866B0); else -> Verde }
 
 /** Desenho do controle com o número do jogador numa bolinha no canto. */
 @Composable
-fun IconeJogador(n: Int, largura: Int = 46) = Box(Modifier.size((largura + 8).dp, (largura * 32 / 46 + 6).dp)) {
-    Box(Modifier.align(Alignment.TopStart)) { IconeControle(true, corJogador(n), largura) }
+fun IconeJogador(n: Int, largura: Int = 46, celular: Boolean = false) = Box(Modifier.size((largura + 8).dp, (largura * 32 / 46 + 6).dp)) {
+    Box(Modifier.align(Alignment.TopStart)) { if (celular) IconeCelular(corJogador(n), largura) else IconeControle(true, corJogador(n), largura) }
     Box(
         Modifier.align(Alignment.BottomEnd).size(19.dp).background(Color(0xFF15121C), RoundedCornerShape(50)).padding(2.dp)
             .background(corJogador(n), RoundedCornerShape(50)),
@@ -100,12 +126,30 @@ fun ChegouControle(j: Jogador) = Row(
         .padding(horizontal = 16.dp, vertical = 10.dp),
     verticalAlignment = Alignment.CenterVertically,
 ) {
-    IconeJogador(j.numero)
+    IconeJogador(j.numero, celular = j.celular)
     Spacer(Modifier.width(12.dp))
     Column {
         Text("Jogador ${j.numero} conectado", color = corJogador(j.numero), fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
-        Text(j.nome, color = Claro.copy(alpha = .8f), fontSize = 12.sp, maxLines = 1, softWrap = false)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(j.nome, color = Claro.copy(alpha = .8f), fontSize = 12.sp, maxLines = 1, softWrap = false)
+            if (j.bateria != null) { Spacer(Modifier.width(8.dp)); Bateria(j) }
+        }
     }
+}
+
+/** Celular deitado com setas e botões na tela: jogador que entrou pelo Wi-Fi. */
+@Composable
+fun IconeCelular(cor: Color, largura: Int = 46) = Canvas(Modifier.size(largura.dp, (largura * 32 / 46).dp)) {
+    val w = size.width; val h = size.height
+    fun o(x: Float, y: Float) = Offset(w * x, h * y)
+    val furo = Color(0xFF15121C)
+    drawRoundRect(cor, o(.02f, .14f), Size(w * .96f, h * .72f), androidx.compose.ui.geometry.CornerRadius(h * .16f))
+    drawRoundRect(furo, o(.11f, .24f), Size(w * .78f, h * .52f), androidx.compose.ui.geometry.CornerRadius(h * .06f))
+    // setas à esquerda
+    drawRect(cor, o(.19f, .445f), Size(w * .17f, h * .11f))
+    drawRect(cor, o(.2225f, .32f), Size(w * .105f, h * .36f))
+    // botões à direita
+    listOf(.70f to .34f, .77f to .50f, .70f to .66f, .63f to .50f).forEach { (x, y) -> drawCircle(cor, h * .065f, o(x, y)) }
 }
 
 /** Desenho de um controle: colorido quando há controle; cinza com um risco vermelho por cima quando não há. */
@@ -157,19 +201,23 @@ fun AvisoControle(lista: List<Jogador>) = Row(verticalAlignment = Alignment.Cent
         // um controle: mesmo tamanho de antes, com o número do jogador
         1 -> {
             val j = lista[0]
-            IconeJogador(j.numero)
+            IconeJogador(j.numero, celular = j.celular)
             Spacer(Modifier.width(8.dp))
             Column {
                 Text(j.nome, color = corJogador(j.numero), fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
-                Text("Jogador ${j.numero} · conectado", color = Apagado, fontSize = 11.sp, maxLines = 1, softWrap = false)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Jogador ${j.numero} · conectado", color = Apagado, fontSize = 11.sp, maxLines = 1, softWrap = false)
+                    if (j.bateria != null) { Spacer(Modifier.width(8.dp)); Bateria(j) }
+                }
             }
         }
         // dois ou mais: um desenho para cada controle, o espaço cresce a cada um que liga
         else -> lista.forEachIndexed { i, j ->
             if (i > 0) Spacer(Modifier.width(10.dp))
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                IconeJogador(j.numero, 38)
+                IconeJogador(j.numero, 38, celular = j.celular)
                 Text("Jogador ${j.numero}", color = corJogador(j.numero), fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+                Bateria(j, 10)
             }
         }
     }
